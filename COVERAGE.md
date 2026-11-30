@@ -9,7 +9,7 @@ run. The denominator is [`tests/inventory/commands.csv`](tests/inventory/command
 a hand-written inventory of 671 CLI cases. A case counts as automated when a
 test claims its `id` with `@pytest.mark.covers(...)`.
 
-**188 of 671 cases automated — 28.0%**
+**193 of 671 cases automated — 28.8%**
 
 `██████░░░░░░░░░░░░░░`
 
@@ -25,8 +25,8 @@ Where the gap actually matters. `Highest` and `High` are the rows to read first.
 | Priority | Cases | Automated | Remaining | Coverage |
 | --- | --: | --: | --: | --: |
 | Highest | 56 | 53 | 3 | 94.6% |
-| High | 113 | 62 | 51 | 54.9% |
-| Medium | 84 | 21 | 63 | 25.0% |
+| High | 113 | 66 | 47 | 58.4% |
+| Medium | 84 | 22 | 62 | 26.2% |
 | Low | 275 | 48 | 227 | 17.5% |
 | Lowest | 143 | 4 | 139 | 2.8% |
 
@@ -37,7 +37,7 @@ work queue.
 
 | Subcommand | Cases | Automated | Remaining | Coverage | |
 | --- | --: | --: | --: | --: | :-- |
-| conda config | 90 | 19 | 71 | 21.1% | `████░░░░░░░░░░░░░░░░` |
+| conda config | 90 | 24 | 66 | 26.7% | `█████░░░░░░░░░░░░░░░` |
 | conda index | 39 | 0 | 39 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda env | 62 | 27 | 35 | 43.5% | `█████████░░░░░░░░░░░` |
 | conda export | 28 | 0 | 28 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
