@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class PackageRecord:
-    """One installed package; plain output has no JSON keys or JSON-only values."""
+    """One installed package reported by ``conda list`` in either output mode."""
 
     name: str
     version: str
@@ -59,7 +59,11 @@ class PackageList:
 
     @classmethod
     def from_json(cls, result: CommandResult) -> PackageList:
-        """Build from ``conda list --json`` output."""
+        """Build from ``conda list --json`` output.
+
+        ``channel`` is the channel name; the channel URL is ``base_url``. The other
+        structured-only fields come from their JSON keys.
+        """
         return cls(
             tuple(
                 PackageRecord(
@@ -84,8 +88,10 @@ class PackageList:
 
         The leading ``# packages in environment at <prefix>:`` header supplies
         ``environment``. Each other non-comment line is
-        ``Name  Version  Build  [Channel]`` split on whitespace; ``Channel`` is
-        empty when conda omits it.
+        ``Name  Version  Build  [Channel]`` split on whitespace; ``channel`` is that
+        printed column, which conda renders as a URL or a name. The structured-only
+        fields (``base_url``, ``build_number``, ``build_string``, ``dist_name``,
+        ``platform``, ``json_keys``) stay empty because plain output omits them.
         """
         header = "# packages in environment at "
         environments = [

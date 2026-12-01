@@ -80,10 +80,10 @@ def test_list_reports_installed_packages(conda_shell, installed_list_environment
 
 
 @pytest.mark.covers(440)
-def test_list_reports_installed_packages_json(conda_shell, installed_list_environment):
+def test_list_reports_installed_packages_json(conda, installed_list_environment):
     """``conda list --json`` reports installed records and their expected fields."""
     env_name, _, channel, probe, dependency = installed_list_environment
-    result = conda_shell.run_in_activated_env(env_name, "conda list --json").assert_ok()
+    result = conda("list", "-n", env_name, "--json").assert_ok()
     packages = PackageList.from_json(result)
 
     assert sorted(packages.names) == sorted((probe.name, dependency.name)), (
@@ -123,7 +123,11 @@ def test_list_reports_installed_packages_json(conda_shell, installed_list_enviro
 
 @pytest.mark.covers(441)
 def test_list_named_environment(conda, make_env, installed_list_environment):
-    """``conda list -n`` selects the named environment instead of the current one."""
+    """``conda list -n`` selects the named environment and ``--name`` matches it.
+
+    The baseline lists the bare current environment, which is empty, so switching to
+    the populated environment is observable rather than assumed.
+    """
     env_name, env_path, _, probe, dependency = installed_list_environment
     _, current_env_path = make_env()
     current_env = {"CONDA_PREFIX": str(current_env_path)}
@@ -148,10 +152,19 @@ def test_list_named_environment(conda, make_env, installed_list_environment):
 
 
 @pytest.mark.covers(442)
-def test_list_environment_by_prefix(conda, installed_list_environment):
-    """``conda list -p`` reports packages from the environment at the given path."""
+def test_list_environment_by_prefix(conda, make_env, installed_list_environment):
+    """``conda list -p`` selects the given prefix instead of the current environment."""
     _, env_path, _, probe, dependency = installed_list_environment
-    result = conda("list", "-p", env_path).assert_ok()
+    _, current_env_path = make_env()
+    current_env = {"CONDA_PREFIX": str(current_env_path)}
+
+    baseline = PackageList.from_stdout(conda("list", extra_env=current_env).assert_ok())
+    assert is_same_path(baseline.environment, current_env_path), (
+        f"Baseline header points at {baseline.environment!r}, expected {current_env_path}"
+    )
+    assert not baseline.names, f"Current environment should be empty: {baseline.names}"
+
+    result = conda("list", "-p", env_path, extra_env=current_env).assert_ok()
     packages = PackageList.from_stdout(result)
     assert is_same_path(packages.environment, env_path), (
         f"Header points at {packages.environment!r}, expected {env_path}"
@@ -189,10 +202,10 @@ def test_list_full_name_matches_only_exact_package(conda, tmp_path, installed_li
 
 
 @pytest.mark.covers(453)
-def test_list_explicit_reports_package_urls(conda_shell, installed_list_environment):
+def test_list_explicit_reports_package_urls(conda, installed_list_environment):
     """``conda list --explicit`` reports URLs for the installed packages."""
     env_name, _, channel, probe, dependency = installed_list_environment
-    result = conda_shell.run_in_activated_env(env_name, "conda list --explicit").assert_ok()
+    result = conda("list", "-n", env_name, "--explicit").assert_ok()
     lines = [
         line.strip()
         for line in result.stdout.splitlines()
@@ -214,3 +227,23 @@ def test_list_explicit_reports_package_urls(conda_shell, installed_list_environm
         assert sum(is_same_path(path, expected) for path in paths) == 1, (
             f"Expected package URL for {expected}, got {lines[1:]}"
         )
+
+
+@pytest.mark.covers(453)
+def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_list_environment):
+    """``conda list --explicit`` output recreates the same package set."""
+    env_name, _, _, probe, dependency = installed_list_environment
+    explicit = conda("list", "-n", env_name, "--explicit").assert_ok()
+    spec_file = tmp_path / "explicit.txt"
+    spec_file.write_text(explicit.stdout)
+
+    recreated_path = tmp_path / "recreated-environment"
+    conda("create", "-p", recreated_path, "--file", spec_file).assert_ok()
+    recreated = PackageList.from_stdout(conda("list", "-p", recreated_path).assert_ok())
+    expected = {
+        (probe.name, probe.version, probe.metadata["build"]),
+        (dependency.name, dependency.version, dependency.metadata["build"]),
+    }
+    assert {(record.name, record.version, record.build) for record in recreated} == expected, (
+        f"Unexpected recreated packages: {recreated.names}"
+    )
