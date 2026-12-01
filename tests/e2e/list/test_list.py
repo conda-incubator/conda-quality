@@ -232,7 +232,7 @@ def test_list_explicit_reports_package_urls(conda, installed_list_environment):
 @pytest.mark.covers(453)
 def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_list_environment):
     """``conda list --explicit`` output recreates the same packages, payloads included."""
-    env_name, _, _, probe, dependency = installed_list_environment
+    env_name, env_path, _, probe, dependency = installed_list_environment
     explicit = conda("list", "-n", env_name, "--explicit").assert_ok()
     spec_file = tmp_path / "explicit.txt"
     spec_file.write_text(explicit.stdout)
@@ -241,9 +241,15 @@ def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_l
     conda("create", "-p", recreated_path, "--file", spec_file).assert_ok()
     probe_payload = recreated_path / PROBE_FILE
     assert probe_payload.is_file(), f"Probe payload must be unpacked at {probe_payload}"
+    assert probe_payload.read_bytes() == (env_path / PROBE_FILE).read_bytes(), (
+        f"Probe payload content differs: {probe_payload}"
+    )
     dependency_payload = recreated_path / DEPENDENCY_FILE
     assert dependency_payload.is_file(), (
         f"Dependency payload must be unpacked at {dependency_payload}"
+    )
+    assert dependency_payload.read_bytes() == (env_path / DEPENDENCY_FILE).read_bytes(), (
+        f"Dependency payload content differs: {dependency_payload}"
     )
 
     recreated = PackageList.from_stdout(conda("list", "-p", recreated_path).assert_ok())
