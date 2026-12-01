@@ -59,15 +59,15 @@ id,group,command,priority,expected,automated
 58,conda config,conda config --show channel_priority --json,High,,Yes
 59,conda config,conda config --show-sources,Highest,,Yes
 60,conda config,conda config --show-sources --json,High,,Yes
-61,conda config,conda config --validate,High,Valid .condarc: no errors reported,No
-62,conda config,conda config --validate,Medium,Invalid .condarc,No
+61,conda config,conda config --validate,High,Valid .condarc: no errors reported,Yes
+62,conda config,conda config --validate,Medium,Invalid .condarc,Yes
 63,conda config,conda config --describe,Medium,,No
 64,conda config,conda config --describe channel_priority,Medium,,No
 65,conda config,conda config --describe channels,Low,,No
 66,conda config,conda config --describe auto_activate_base,Low,,No
-67,conda config,conda config --get channels,High,,No
-68,conda config,conda config --get channel_priority,High,,No
-69,conda config,conda config --get channel_alias,High,,No
+67,conda config,conda config --get channels,High,,Yes
+68,conda config,conda config --get channel_priority,High,,Yes
+69,conda config,conda config --get channel_alias,High,,Yes
 70,conda config,conda config --get default_channels,Low,,No
 71,conda config,conda config --get custom_channels,Low,,No
 72,conda config,conda config --get auto_activate_base,Low,,No
@@ -235,9 +235,9 @@ id,group,command,priority,expected,automated
 234,conda env,conda env create -n <env name> --file environment.yml,Medium,Create named environment from yml file,No
 235,conda env,conda env create -p <path> --file environment.yml,Highest,Create environment at path from yml file,Yes
 236,conda env,conda env create --file environment.yml --solver libmamba,Highest,Create environment using libmamba solver,Yes
-237,conda env,conda env create --file environment.yml -v,High,Create environment verbosely,No
-238,conda env,conda env create --file environment.yml --json,High,Create environment with JSON output,No
-239,conda env,conda env create --file environment.yml --dry-run,High,Preview environment creation without executing,No
+237,conda env,conda env create --file environment.yml -v,High,Create environment verbosely,Yes
+238,conda env,conda env create --file environment.yml --json,High,Create environment with JSON output,Yes
+239,conda env,conda env create --file environment.yml --dry-run,High,Preview environment creation without executing,Yes
 240,conda env,conda env create --file environment.yml --solver classic,Highest,,Yes
 241,conda env,conda env update -f environment.yml,High,,No
 242,conda env,conda env update -n <env name> --file environment.yml,High,Update named environment from yml file,No
@@ -669,3 +669,4 @@ id,group,command,priority,expected,automated
 668,conda env,conda env create -p <env path> --file <unsatisfiable environment.yml> --solver libmamba,High,Fails: LibMambaUnsatisfiableError despite solver: classic in .condarc,Yes
 669,conda env,conda env create -p <env path> --file <unsatisfiable environment.yml> --solver rattler,High,Fails: RattlerUnsatisfiableError despite solver: libmamba in .condarc,Yes
 670,conda env,conda env create --file <file without name>,Low,Fails: environment file has no name and no -n or -p is provided,Yes
+671,conda env,conda env create --file environment.yml --dry-run with existing name,High,Preserve an existing environment during dry-run,Yes
