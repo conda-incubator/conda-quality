@@ -43,7 +43,7 @@ permissions:
 
 env:
   # Pinned Miniconda build for the conda-under-test's base Python.
-  MINICONDA_BUILD: "26.9.3-0"
+  MINICONDA_BUILD: "26.9.4-1"
 
 jobs:
   lint:
