@@ -63,8 +63,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--conda-version",
         default=os.environ.get("CONDA_E2E_CONDA_VERSION"),
         help=(
-            "If set, update base conda to this before the suite: 'latest' or a "
-            "version like '26.3.1'. Unset (default): no update."
+            "If set, update all base packages, then install this conda before the "
+            "suite: 'latest' or a version like '26.3.1'. Unset (default): no update."
         ),
     )
     parser.addoption(
@@ -86,7 +86,10 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Update base conda to ``--conda-version`` once before any test runs, if requested.
+    """Update base, then install ``--conda-version``, once before any test runs, if requested.
+
+    Runs ``conda update -n base --all`` first, then installs the requested conda
+    (see ``update_base_conda``).
 
     A no-op when no version is set (the default), when only collecting tests, or
     when conda isn't found (the ``conda_exe`` fixture then reports it in every test).
@@ -104,7 +107,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
         return
     workers = config.getoption("numprocesses", None) or 0  # 0: no -n, tests run serially
     logger.info("CPUs available: %s, pytest-xdist workers: %s", os.process_cpu_count(), workers)
-    logger.info("Updating conda to %s ...", version)
+    logger.info("Updating all base packages, then conda to %s ...", version)
     channel = config.getoption("--conda-channel")
     # Strip inherited CONDA_* (e.g. pixi's CONDA_PREFIX under `pixi run`) so the base
     # update isn't skewed by an outer activation.

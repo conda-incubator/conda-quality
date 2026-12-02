@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Update the conda under test: install a chosen version into the ``base`` env."""
+"""Update the conda under test: update all of ``base``, then install a chosen conda version."""
 
 from __future__ import annotations
 
@@ -57,7 +57,13 @@ def update_base_conda(
     version: str,
     channel: str = CANARY_DEV_CHANNEL,
 ) -> CommandResult:
-    """Update ``base`` conda to ``version`` from ``channel`` and verify it.
+    """Update all ``base`` packages, then install conda ``version`` from ``channel``.
+
+    First runs ``conda update -n base --all``: every package in ``base``,
+    plugins included, goes to the newest release on the configured channels. Then
+    installs the requested conda and verifies its version. The order matters: an
+    update after the install could replace the requested conda with a newer
+    release from the configured channels.
 
     Args:
         runner: Runner for the conda under test.
@@ -68,8 +74,8 @@ def update_base_conda(
         The successful ``conda install`` result.
 
     Raises:
-        CondaE2EUpdateError: If the install fails or the installed version
-            doesn't match ``version``.
+        CondaE2EUpdateError: If the update or the install fails, or the
+            installed version doesn't match ``version``.
     """
 
     def conda_version() -> str:
@@ -82,6 +88,13 @@ def update_base_conda(
         return result.stdout.strip()
 
     before = conda_version()
+    # Update all of base from the configured channels first.
+    result = runner.run("update", "-n", "base", "--all")
+    if not result.ok:
+        raise CondaE2EUpdateError(
+            f"could not update the base packages (exit {result.returncode})\n"
+            f"{result.stderr.strip()}"
+        )
     result = runner.run("install", "-n", "base", build_conda_spec(version, channel))
     if not result.ok:
         raise CondaE2EUpdateError(

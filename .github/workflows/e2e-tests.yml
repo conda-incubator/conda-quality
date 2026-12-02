@@ -8,8 +8,10 @@
 #
 # The Python matrix selects the Python the conda *under test* runs on by
 # bootstrapping base from a Python-tagged Miniconda installer (via
-# `installer-url`) — no separate env, no manual `python=X` install. The later
-# canary conda update keeps that Python.
+# `installer-url`) — no separate env, no manual `python=X` install. Before the
+# tests, the suite updates all of base (`conda update -n base --all`) and then
+# installs the canary conda. Both keep that Python: conda doesn't change Python's
+# minor version unless asked.
 name: E2E tests
 
 on:
@@ -43,7 +45,7 @@ permissions:
 
 env:
   # Pinned Miniconda build for the conda-under-test's base Python.
-  MINICONDA_BUILD: "26.9.3-0"
+  MINICONDA_BUILD: "26.9.4-1"
 
 jobs:
   lint:
