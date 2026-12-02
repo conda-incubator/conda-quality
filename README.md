@@ -133,15 +133,21 @@ either form works (`pixi run pytest --conda-version=latest` or
 | Flag              | Env var                   | Default                  | Purpose                                                                                           |
 | ----------------- | ------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | `--conda`         | `CONDA_E2E_CONDA`         | `conda` on `PATH`        | The conda under test (name or path).                                                              |
-| `--conda-version` | `CONDA_E2E_CONDA_VERSION` | _(unset → no update)_    | Update base conda before tests: `latest` or a version like `26.5.2`.                              |
+| `--conda-version` | `CONDA_E2E_CONDA_VERSION` | _(unset → no update)_    | Update base, then install this conda before tests: `latest` or a version like `26.5.2`.           |
 | `--conda-channel` | `CONDA_E2E_CONDA_CHANNEL` | `conda-canary/label/dev` | Channel/label to install conda from.                                                              |
 | `--pkgs-cache`    | `CONDA_E2E_PKGS_CACHE`    | `shared`                 | Package cache: `shared` by all tests or `isolated` per test. See [Package cache](#package-cache). |
 
-When `--conda-version` is set, the suite runs `conda install -n base
-<channel>::conda[=<version>]` **once before the tests**. This mutates the real
-`base` conda on the host (not the per-test sandbox), so use it on CI or
-throwaway environments. If unset - nothing is installed and the existing conda is
-used as-is.
+When `--conda-version` is set, the suite runs two commands **once before the
+tests**:
+
+1. `conda update -n base --all` updates every package in `base`, plugins
+   included. Python keeps its minor version (3.12 stays 3.12).
+2. `conda install -n base <channel>::conda[=<version>]` installs the conda under
+   test.
+
+This mutates the real `base` env on the host (not the per-test sandbox), so use
+it on CI or throwaway environments. If unset - nothing is installed and the
+existing conda is used as-is.
 
 ```bash
 # newest canary/dev build — the usual choice
@@ -216,7 +222,7 @@ root/
 ├── src/conda_e2e/             # Reusable, pytest-agnostic framework
 │   ├── runner.py              # CliRunner — run conda as a subprocess, capture result
 │   │                          #   (observe_results — subscribe to every result produced)
-│   ├── update.py              # Update the base conda under test to a chosen version
+│   ├── update.py              # Update base, then install the conda under test
 │   ├── shells.py              # CondaShellRunner, Shell — drive conda through a shell
 │   ├── result.py              # CommandResult — exit code + stdout/stderr, with assertions
 │   ├── utils.py               # Service-agnostic helpers (unique_env_name, platform flags, …)
