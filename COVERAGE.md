@@ -9,7 +9,7 @@ run. The denominator is [`tests/inventory/commands.csv`](tests/inventory/command
 a hand-written inventory of 671 CLI cases. A case counts as automated when a
 test claims its `id` with `@pytest.mark.covers(...)`.
 
-**198 of 671 cases automated — 29.5%**
+**201 of 671 cases automated — 30.0%**
 
 `██████░░░░░░░░░░░░░░`
 
@@ -25,9 +25,9 @@ Where the gap actually matters. `Highest` and `High` are the rows to read first.
 | Priority | Cases | Automated | Remaining | Coverage |
 | --- | --: | --: | --: | --: |
 | Highest | 56 | 53 | 3 | 94.6% |
-| High | 113 | 71 | 42 | 62.8% |
+| High | 113 | 73 | 40 | 64.6% |
 | Medium | 84 | 22 | 62 | 26.2% |
-| Low | 275 | 48 | 227 | 17.5% |
+| Low | 275 | 49 | 226 | 17.8% |
 | Lowest | 143 | 4 | 139 | 2.8% |
 
 ## By subcommand
@@ -45,11 +45,11 @@ work queue.
 | conda tos | 25 | 0 | 25 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda remove | 24 | 0 | 24 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda search | 31 | 8 | 23 | 25.8% | `█████░░░░░░░░░░░░░░░` |
-| conda list | 30 | 10 | 20 | 33.3% | `███████░░░░░░░░░░░░░` |
 | conda doctor | 19 | 0 | 19 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda init | 18 | 0 | 18 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda pypi | 18 | 0 | 18 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda install | 66 | 49 | 17 | 74.2% | `███████████████░░░░░` |
+| conda list | 30 | 13 | 17 | 43.3% | `█████████░░░░░░░░░░░` |
 | conda check | 15 | 0 | 15 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda notices | 11 | 0 | 11 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda repoquery | 11 | 0 | 11 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |

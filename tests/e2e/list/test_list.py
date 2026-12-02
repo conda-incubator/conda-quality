@@ -121,6 +121,37 @@ def test_list_reports_installed_packages_json(conda, installed_list_environment)
     )
 
 
+@pytest.mark.covers(461)
+def test_list_show_channel_urls_overrides_config(conda, condarc, installed_list_environment):
+    """``conda list --show-channel-urls`` reveals the URL that config output hides."""
+    env_name, _, channel, probe, dependency = installed_list_environment
+    condarc.write_text("show_channel_urls: false\n")
+
+    plain = PackageList.from_stdout(conda("list", "-n", env_name).assert_ok())
+    assert sorted(plain.names) == sorted((probe.name, dependency.name)), (
+        f"Unexpected records: {plain.names}"
+    )
+    assert {record.channel for record in plain} == {""}, (
+        f"Config false should hide the channel: {[r.channel for r in plain]}"
+    )
+
+    flagged = PackageList.from_stdout(
+        conda("list", "-n", env_name, "--show-channel-urls").assert_ok()
+    )
+    assert sorted(flagged.names) == sorted((probe.name, dependency.name)), (
+        f"Unexpected records: {flagged.names}"
+    )
+    urls = {record.channel for record in flagged}
+    assert len(urls) == 1, f"Expected one channel URL, got: {urls}"
+    (flagged_channel,) = urls
+    flagged_url = urlparse(flagged_channel)
+    assert flagged_url.scheme == "file", f"Expected a file:// URL, got: {flagged_channel!r}"
+    assert not flagged_url.netloc, f"Expected a local URL, got: {flagged_channel!r}"
+    assert is_same_path(url2pathname(flagged_url.path), channel), (
+        f"Displayed channel should resolve to {channel}, got: {flagged_channel!r}"
+    )
+
+
 @pytest.mark.covers(441)
 def test_list_named_environment(conda, make_env, installed_list_environment):
     """``conda list -n`` selects the named environment and ``--name`` matches it.
@@ -260,3 +291,18 @@ def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_l
     assert {(record.name, record.version, record.build) for record in recreated} == expected, (
         f"Unexpected recreated packages: {recreated.names}"
     )
+
+
+@pytest.mark.covers(454, 462)
+def test_list_export_short_flag_matches_long_form(conda, installed_list_environment):
+    """``conda list -e`` and ``--export`` emit the same requirements-format records."""
+    env_name, _, _, probe, dependency = installed_list_environment
+    short = conda("list", "-n", env_name, "-e").assert_ok()
+    long_form = conda("list", "-n", env_name, "--export").assert_ok()
+    assert short.stdout == long_form.stdout, "The -e and --export outputs differ"
+
+    lines = short.stdout.splitlines()
+    assert [line for line in lines if not line.startswith("#")] == [
+        f"{dependency.name}={dependency.version}={dependency.metadata['build']}",
+        f"{probe.name}={probe.version}={probe.metadata['build']}",
+    ], f"Unexpected export records: {lines}"
