@@ -6,10 +6,10 @@ How much of the manual conda CLI test inventory has an automated E2E test.
 
 This is **not** code coverage — it measures nothing about which lines of conda
 run. The denominator is [`tests/inventory/commands.csv`](tests/inventory/commands.csv),
-a hand-written inventory of 671 CLI cases. A case counts as automated when a
+a hand-written inventory of 673 CLI cases. A case counts as automated when a
 test claims its `id` with `@pytest.mark.covers(...)`.
 
-**193 of 671 cases automated — 28.8%**
+**198 of 673 cases automated — 29.4%**
 
 `██████░░░░░░░░░░░░░░`
 
@@ -24,10 +24,10 @@ Where the gap actually matters. `Highest` and `High` are the rows to read first.
 
 | Priority | Cases | Automated | Remaining | Coverage |
 | --- | --: | --: | --: | --: |
-| Highest | 56 | 53 | 3 | 94.6% |
-| High | 113 | 66 | 47 | 58.4% |
+| Highest | 56 | 55 | 1 | 98.2% |
+| High | 114 | 68 | 46 | 59.6% |
 | Medium | 84 | 22 | 62 | 26.2% |
-| Low | 275 | 48 | 227 | 17.5% |
+| Low | 276 | 49 | 227 | 17.8% |
 | Lowest | 143 | 4 | 139 | 2.8% |
 
 ## By subcommand
@@ -39,7 +39,7 @@ work queue.
 | --- | --: | --: | --: | --: | :-- |
 | conda config | 90 | 24 | 66 | 26.7% | `█████░░░░░░░░░░░░░░░` |
 | conda index | 39 | 0 | 39 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
-| conda env | 62 | 27 | 35 | 43.5% | `█████████░░░░░░░░░░░` |
+| conda env | 64 | 32 | 32 | 50.0% | `██████████░░░░░░░░░░` |
 | conda export | 28 | 0 | 28 | 0.0% | `░░░░░░░░░░░░░░░░░░░░` |
 | conda create | 55 | 29 | 26 | 52.7% | `███████████░░░░░░░░░` |
 | conda list | 30 | 5 | 25 | 16.7% | `███░░░░░░░░░░░░░░░░░` |
