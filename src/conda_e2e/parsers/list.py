@@ -15,12 +15,18 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class PackageRecord:
-    """One installed package as reported by ``conda list``."""
+    """One installed package reported by ``conda list`` in either output mode."""
 
     name: str
     version: str
     build: str = ""
     channel: str = ""
+    base_url: str | None = None
+    build_number: int | None = None
+    build_string: str | None = None
+    dist_name: str | None = None
+    platform: str | None = None
+    json_keys: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +59,11 @@ class PackageList:
 
     @classmethod
     def from_json(cls, result: CommandResult) -> PackageList:
-        """Build from ``conda list --json`` output."""
+        """Build from ``conda list --json`` output.
+
+        ``channel`` is the channel name; the channel URL is ``base_url``. The other
+        structured-only fields come from their JSON keys.
+        """
         return cls(
             tuple(
                 PackageRecord(
@@ -61,6 +71,12 @@ class PackageList:
                     version=rec["version"],
                     build=rec.get("build_string") or rec.get("build") or "",
                     channel=rec.get("channel", ""),
+                    base_url=rec.get("base_url"),
+                    build_number=rec.get("build_number"),
+                    build_string=rec.get("build_string"),
+                    dist_name=rec.get("dist_name"),
+                    platform=rec.get("platform"),
+                    json_keys=frozenset(rec),
                 )
                 for rec in result.json()
             )
@@ -72,8 +88,10 @@ class PackageList:
 
         The leading ``# packages in environment at <prefix>:`` header supplies
         ``environment``. Each other non-comment line is
-        ``Name  Version  Build  [Channel]`` split on whitespace; ``Channel`` is
-        empty when conda omits it.
+        ``Name  Version  Build  [Channel]`` split on whitespace; ``channel`` is that
+        printed column, which conda renders as a URL or a name. The structured-only
+        fields (``base_url``, ``build_number``, ``build_string``, ``dist_name``,
+        ``platform``, ``json_keys``) stay empty because plain output omits them.
         """
         header = "# packages in environment at "
         environments = [
