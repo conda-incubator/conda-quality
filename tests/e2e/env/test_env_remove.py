@@ -62,7 +62,10 @@ def test_env_remove_declining_confirmation_preserves_env(conda, make_env):
     conda("install", "-n", env_name, PACKAGE_NAME).assert_ok()
     assert_registered_env_created(conda, prefix)
     packages_before_remove_attempt = list_installed_packages(conda, "-n", env_name)
-    assert packages_before_remove_attempt, f"Expected packages installed in {env_name}"
+    assert PACKAGE_NAME in packages_before_remove_attempt, (
+        f"Expected {PACKAGE_NAME} installed in {env_name}. "
+        f"Got: {packages_before_remove_attempt.names}"
+    )
     package_file = package_init_file(prefix, PACKAGE_NAME)
     package_contents_before_remove_attempt = package_file.read_bytes()
 
