@@ -311,10 +311,7 @@ def test_list_export_reports_requirements_format(conda, installed_list_environme
 
 @pytest.mark.covers(462)
 def test_list_export_short_flag_matches_long_form(conda, installed_list_environment):
-    """``conda list -e`` matches ``--export`` byte for byte.
-
-    The expected records anchor the equivalence so identical empty output cannot pass.
-    """
+    """``conda list -e`` matches ``--export`` byte for byte."""
     env_name, _, _, probe, dependency = installed_list_environment
     short = conda("list", "-n", env_name, "-e").assert_ok()
     long_form = conda("list", "-n", env_name, "--export").assert_ok()
