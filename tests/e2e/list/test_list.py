@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
@@ -13,10 +14,28 @@ from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.list import PackageList
 from conda_e2e.utils import is_same_path
 
+if TYPE_CHECKING:
+    from conda_e2e.result import CommandResult
+
 PACKAGE_NAME = "conda-e2e-list-probe"
 DEPENDENCY_NAME = "conda-e2e-list-dependency"
 PROBE_FILE = f"{PACKAGE_NAME}.txt"
 DEPENDENCY_FILE = f"{DEPENDENCY_NAME}.txt"
+
+
+def assert_reports_packages(packages: PackageList, expected: tuple[str, ...]) -> None:
+    """Assert the report contains exactly the ``expected`` package names."""
+    assert sorted(packages.names) == sorted(expected), f"Unexpected records. Got: {packages.names}"
+
+
+def assert_local_file_url(url: str, expected_path: Path) -> None:
+    """Assert ``url`` is an unauthenticated ``file://`` URL resolving to ``expected_path``."""
+    parsed = urlparse(url)
+    assert parsed.scheme == "file", f"Expected a file:// URL, got: {url!r}"
+    assert not parsed.netloc, f"Expected a local URL, got: {url!r}"
+    assert is_same_path(url2pathname(parsed.path), expected_path), (
+        f"URL should resolve to {expected_path}, got: {url!r}"
+    )
 
 
 # =============================================================================
@@ -56,18 +75,11 @@ def test_list_reports_installed_packages(conda_shell, installed_list_environment
     result = conda_shell.run_in_activated_env(env_name, "conda list").assert_ok()
     packages = PackageList.from_stdout(result)
 
-    assert sorted(packages.names) == sorted((PACKAGE_NAME, DEPENDENCY_NAME)), (
-        f"Unexpected records. Got: {packages.names}"
-    )
+    assert_reports_packages(packages, (PACKAGE_NAME, DEPENDENCY_NAME))
     record = packages.get(PACKAGE_NAME)
     assert record.version == probe.version, f"Wrong version: {record}"
     assert record.build == probe.metadata["build"], f"Wrong build: {record}"
-    parsed_channel = urlparse(record.channel)
-    assert parsed_channel.scheme == "file", f"Expected file:// channel URL, got {record.channel!r}"
-    assert not parsed_channel.netloc, f"Expected local channel URL, got {record.channel!r}"
-    assert is_same_path(url2pathname(parsed_channel.path), channel), (
-        f"Wrong channel: {record.channel!r}"
-    )
+    assert_local_file_url(record.channel, channel)
 
     dependency_record = packages.get(DEPENDENCY_NAME)
     assert dependency_record.version == dependency.version, (
@@ -86,9 +98,7 @@ def test_list_reports_installed_packages_json(conda, installed_list_environment)
     result = conda("list", "-n", env_name, "--json").assert_ok()
     packages = PackageList.from_json(result)
 
-    assert sorted(packages.names) == sorted((probe.name, dependency.name)), (
-        f"Unexpected records. Got: {packages.names}"
-    )
+    assert_reports_packages(packages, (probe.name, dependency.name))
     expected_keys = {
         "base_url",
         "build_number",
@@ -113,12 +123,29 @@ def test_list_reports_installed_packages_json(conda, installed_list_environment)
     assert record.dist_name == probe.filename.removesuffix(".tar.bz2"), f"Wrong dist name: {record}"
     assert record.platform == probe.metadata["subdir"], f"Wrong platform: {record}"
     assert record.base_url is not None, f"Missing base URL: {record}"
-    parsed_base_url = urlparse(record.base_url)
-    assert parsed_base_url.scheme == "file", f"Expected file:// URL, got {record.base_url!r}"
-    assert not parsed_base_url.netloc, f"Expected local base URL, got {record.base_url!r}"
-    assert is_same_path(url2pathname(parsed_base_url.path), channel), (
-        f"Wrong base URL: {record.base_url!r}"
+    assert_local_file_url(record.base_url, channel)
+
+
+@pytest.mark.covers(461)
+def test_list_show_channel_urls_overrides_config(conda, condarc, installed_list_environment):
+    """``conda list --show-channel-urls`` reveals the URL that config output hides."""
+    env_name, _, channel, probe, dependency = installed_list_environment
+    condarc.write_text("show_channel_urls: false\n")
+
+    plain = PackageList.from_stdout(conda("list", "-n", env_name).assert_ok())
+    assert_reports_packages(plain, (probe.name, dependency.name))
+    assert {record.channel for record in plain} == {""}, (
+        f"Config false should hide the channel: {[r.channel for r in plain]}"
     )
+
+    flagged = PackageList.from_stdout(
+        conda("list", "-n", env_name, "--show-channel-urls").assert_ok()
+    )
+    assert_reports_packages(flagged, (probe.name, dependency.name))
+    channels = {record.channel for record in flagged}
+    assert len(channels) == 1, f"Expected one channel URL, got: {channels}"
+    (flagged_channel,) = channels
+    assert_local_file_url(flagged_channel, channel)
 
 
 @pytest.mark.covers(441)
@@ -143,9 +170,7 @@ def test_list_named_environment(conda, make_env, installed_list_environment):
     assert is_same_path(packages.environment, env_path), (
         f"Header points at {packages.environment!r}, expected {env_path}"
     )
-    assert sorted(packages.names) == sorted((probe.name, dependency.name)), (
-        f"Unexpected records. Got: {packages.names}"
-    )
+    assert_reports_packages(packages, (probe.name, dependency.name))
 
     long_form = conda("list", "--name", env_name, extra_env=current_env).assert_ok()
     assert long_form.stdout == result.stdout, "The -n and --name outputs differ"
@@ -169,9 +194,7 @@ def test_list_environment_by_prefix(conda, make_env, installed_list_environment)
     assert is_same_path(packages.environment, env_path), (
         f"Header points at {packages.environment!r}, expected {env_path}"
     )
-    assert sorted(packages.names) == sorted((probe.name, dependency.name)), (
-        f"Unexpected records: {packages.names}"
-    )
+    assert_reports_packages(packages, (probe.name, dependency.name))
 
 
 @pytest.mark.covers(452)
@@ -189,16 +212,14 @@ def test_list_full_name_matches_only_exact_package(conda, tmp_path, installed_li
     assert (env_path / related_file).is_file(), f"Setup: {related.name} must be unpacked"
 
     baseline = PackageList.from_stdout(conda("list", "-n", env_name, probe.name).assert_ok())
-    assert sorted(baseline.names) == sorted((probe.name, related.name)), (
-        f"Unexpected partial matches: {baseline.names}"
-    )
+    assert_reports_packages(baseline, (probe.name, related.name))
 
     result = conda("list", "-n", env_name, "--full-name", probe.name).assert_ok()
     packages = PackageList.from_stdout(result)
     assert is_same_path(packages.environment, env_path), (
         f"Header points at {packages.environment!r}, expected {env_path}"
     )
-    assert packages.names == (probe.name,), f"Unexpected exact matches: {packages.names}"
+    assert_reports_packages(packages, (probe.name,))
 
 
 @pytest.mark.covers(453)
@@ -260,3 +281,41 @@ def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_l
     assert {(record.name, record.version, record.build) for record in recreated} == expected, (
         f"Unexpected recreated packages: {recreated.names}"
     )
+
+
+def expected_export_records(*packages: Package) -> list[str]:
+    """Return the sorted requirement lines expected for ``packages``."""
+    return sorted(
+        f"{package.name}={package.version}={package.metadata['build']}" for package in packages
+    )
+
+
+def export_records(result: CommandResult) -> list[str]:
+    """Return the sorted non-comment requirement lines from ``conda list --export`` output."""
+    return sorted(
+        stripped
+        for line in result.stdout.splitlines()
+        if (stripped := line.strip()) and not stripped.startswith("#")
+    )
+
+
+@pytest.mark.covers(454)
+def test_list_export_reports_requirements_format(conda, installed_list_environment):
+    """``conda list --export`` reports one ``name=version=build`` line per installed package."""
+    env_name, _, _, probe, dependency = installed_list_environment
+    result = conda("list", "-n", env_name, "--export").assert_ok()
+    assert export_records(result) == expected_export_records(dependency, probe), (
+        f"Unexpected export records: {result.stdout}"
+    )
+
+
+@pytest.mark.covers(462)
+def test_list_export_short_flag_matches_long_form(conda, installed_list_environment):
+    """``conda list -e`` matches ``--export`` byte for byte."""
+    env_name, _, _, probe, dependency = installed_list_environment
+    short = conda("list", "-n", env_name, "-e").assert_ok()
+    long_form = conda("list", "-n", env_name, "--export").assert_ok()
+    assert export_records(short) == expected_export_records(dependency, probe), (
+        f"Unexpected export records: {short.stdout}"
+    )
+    assert short.stdout == long_form.stdout, "The -e and --export outputs differ"
