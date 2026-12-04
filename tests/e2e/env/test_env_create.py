@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 from packaging.version import Version
-from shared.env_asserts import assert_registered_env_created
+from shared.env_asserts import (
+    PACKAGE_NAME,
+    assert_registered_env_absent,
+    assert_registered_env_created,
+)
 from shared.helpers import has_package_archives, list_installed_packages
 from shared.solver_constants import SOLVER_UNSATISFIABLE_ERRORS
 
@@ -26,7 +30,6 @@ if TYPE_CHECKING:
     from conda_e2e.parsers.list import PackageList
     from conda_e2e.result import CommandResult
 
-PACKAGE_NAME = "click"
 ENVIRONMENT_FILE_NAME = "environment.yml"
 
 
@@ -43,13 +46,6 @@ def _assert_environment_created_with_package(conda, prefix: Path) -> PackageList
     installed = list_installed_packages(conda, "-p", str(prefix))
     assert PACKAGE_NAME in installed, f"{PACKAGE_NAME} not installed in {prefix}"
     return installed
-
-
-def _assert_not_created(conda, prefix: Path) -> None:
-    """Assert the target path and environment registration are absent."""
-    assert not prefix.exists(), f"Unexpected target entry at {prefix}"
-    listed = EnvList.from_json(conda("env", "list", "--json").assert_ok())
-    assert listed.get_by_prefix(prefix) is None, f"Unexpected registered environment: {prefix}"
 
 
 def _assert_dry_run_spec(result: CommandResult, name: str) -> None:
@@ -219,7 +215,7 @@ def test_env_create_from_file_at_prefix(conda, envs_dir, tmp_path):
     result = conda("env", "create", "-p", str(prefix), "--file", str(environment_file)).assert_ok()
 
     _assert_environment_created_with_package(conda, prefix)
-    _assert_not_created(conda, env_prefix(envs_dir, name))
+    assert_registered_env_absent(conda, env_prefix(envs_dir, name))
     output = PlainEnvCreateOutput.from_stdout(result)
     assert is_same_path(output.prefix, prefix), (
         f"Expected environment location {prefix}, got {output.prefix}"
@@ -239,7 +235,7 @@ def test_env_create_at_prefix_uses_default_file(conda, envs_dir, tmp_path):
     conda("env", "create", "-p", str(prefix), cwd=tmp_path).assert_ok()
 
     _assert_environment_created_with_package(conda, prefix)
-    _assert_not_created(conda, env_prefix(envs_dir, name))
+    assert_registered_env_absent(conda, env_prefix(envs_dir, name))
 
 
 @pytest.mark.parametrize(
@@ -312,12 +308,12 @@ def test_env_create_solver_overrides_configured_solver(
     conda("env", "create", *create_args).assert_error(
         code=1, contains=SOLVER_UNSATISFIABLE_ERRORS[baseline_solver]
     )
-    _assert_not_created(conda, prefix)
+    assert_registered_env_absent(conda, prefix)
 
     conda("env", "create", *create_args, "--solver", solver).assert_error(
         code=1, contains=SOLVER_UNSATISFIABLE_ERRORS[solver]
     )
-    _assert_not_created(conda, prefix)
+    assert_registered_env_absent(conda, prefix)
 
 
 @pytest.mark.covers(663)
@@ -349,7 +345,7 @@ def test_env_create_missing_file_fails(conda, tmp_path, file_args, expected_file
         code=1, contains="EnvironmentFileNotFound"
     )
     assert expected_file in result.stderr
-    _assert_not_created(conda, prefix)
+    assert_registered_env_absent(conda, prefix)
 
 
 @pytest.mark.covers(670)

@@ -228,9 +228,9 @@ id,group,command,priority,expected,automated
 227,conda env,conda env list --json,High,List all environments in JSON format,Yes
 228,conda env,conda env list -v,High,Verbose list of environments,No
 229,conda env,conda env remove -n <env name>,Highest,Remove environment by name,Yes
-230,conda env,conda env remove -p <env path>,Highest,Remove environment by path,No
-231,conda env,conda env remove -n <env name> --json,High,Remove environment with JSON output,No
-232,conda env,conda env remove -n <env name> -y,Highest,Remove environment without confirmation,No
+230,conda env,conda env remove -p <env path>,Highest,Remove environment by path,Yes
+231,conda env,conda env remove -n <env name> --json,High,Remove environment with JSON output,Yes
+232,conda env,conda env remove -n <env name> -y,Highest,Remove environment without confirmation,Yes
 233,conda env,conda env create --file environment.yml,Highest,Create environment from yml file,Yes
 234,conda env,conda env create -n <env name> --file environment.yml,Medium,Create named environment from yml file,No
 235,conda env,conda env create -p <path> --file environment.yml,Highest,Create environment at path from yml file,Yes
@@ -670,3 +670,5 @@ id,group,command,priority,expected,automated
 669,conda env,conda env create -p <env path> --file <unsatisfiable environment.yml> --solver rattler,High,Fails: RattlerUnsatisfiableError despite solver: libmamba in .condarc,Yes
 670,conda env,conda env create --file <file without name>,Low,Fails: environment file has no name and no -n or -p is provided,Yes
 671,conda env,conda env create --file environment.yml --dry-run with existing name,High,Preserve an existing environment during dry-run,Yes
+672,conda env,conda env remove <unknown option>,Low,Fails: unrecognized arguments,Yes
+673,conda env,conda env remove -n <env name>,High,"With auto-confirm disabled, prompts for confirmation and preserves the environment when declined",Yes
