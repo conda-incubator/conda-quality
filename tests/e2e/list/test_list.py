@@ -38,6 +38,22 @@ def assert_local_file_url(url: str, expected_path: Path) -> None:
     )
 
 
+def expected_export_records(*packages: Package) -> list[str]:
+    """Return the sorted requirement lines expected for ``packages``."""
+    return sorted(
+        f"{package.name}={package.version}={package.metadata['build']}" for package in packages
+    )
+
+
+def export_records(result: CommandResult) -> list[str]:
+    """Return the sorted non-comment requirement lines from ``conda list --export`` output."""
+    return sorted(
+        stripped
+        for line in result.stdout.splitlines()
+        if (stripped := line.strip()) and not stripped.startswith("#")
+    )
+
+
 # =============================================================================
 # Positive test cases
 # =============================================================================
@@ -142,10 +158,8 @@ def test_list_show_channel_urls_overrides_config(conda, condarc, installed_list_
         conda("list", "-n", env_name, "--show-channel-urls").assert_ok()
     )
     assert_reports_packages(flagged, (probe.name, dependency.name))
-    channels = {record.channel for record in flagged}
-    assert len(channels) == 1, f"Expected one channel URL, got: {channels}"
-    (flagged_channel,) = channels
-    assert_local_file_url(flagged_channel, channel)
+    for record in flagged:
+        assert_local_file_url(record.channel, channel)
 
 
 @pytest.mark.covers(441)
@@ -280,22 +294,6 @@ def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_l
     }
     assert {(record.name, record.version, record.build) for record in recreated} == expected, (
         f"Unexpected recreated packages: {recreated.names}"
-    )
-
-
-def expected_export_records(*packages: Package) -> list[str]:
-    """Return the sorted requirement lines expected for ``packages``."""
-    return sorted(
-        f"{package.name}={package.version}={package.metadata['build']}" for package in packages
-    )
-
-
-def export_records(result: CommandResult) -> list[str]:
-    """Return the sorted non-comment requirement lines from ``conda list --export`` output."""
-    return sorted(
-        stripped
-        for line in result.stdout.splitlines()
-        if (stripped := line.strip()) and not stripped.startswith("#")
     )
 
 
