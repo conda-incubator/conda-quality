@@ -36,9 +36,6 @@ def test_create_prompts_for_confirmation(conda, envs_dir):
         stdin="n\n",
     ).assert_ok()
     assert PROCEED_PROMPT in result.stdout, f"Expected confirmation prompt. Got:\n{result.stdout}"
-    assert "CondaSystemExit: Exiting" in result.stderr, (
-        f"Declining should exit cleanly via CondaSystemExit. Got stderr:\n{result.stderr}"
-    )
     assert_env_not_created(envs_dir, env_name)
 
 

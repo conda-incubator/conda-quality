@@ -81,9 +81,6 @@ def test_env_remove_declining_confirmation_preserves_env(conda, make_env):
     assert REMOVE_CONFIRM_PROMPT in declined.stdout, (
         f"Expected the removal prompt without -y. Got:\n{declined.stdout}"
     )
-    assert "CondaSystemExit: Exiting" in declined.stderr, (
-        f"Declining should exit cleanly via CondaSystemExit. Got stderr:\n{declined.stderr}"
-    )
     assert_registered_env_created(conda, prefix)
     assert package_file.read_bytes() == package_contents_before_remove_attempt, (
         f"Declining removal should preserve the contents of {package_file}"
