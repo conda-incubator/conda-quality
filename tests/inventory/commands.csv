@@ -452,15 +452,15 @@ id,group,command,priority,expected,automated
 451,conda list,conda list --canonical,Low,,No
 452,conda list,conda list --full-name <package>,High,List only exact name match,Yes
 453,conda list,conda list --explicit,High,List explicit package URLs for reproducibility,Yes
-454,conda list,conda list --export,Low,List packages in export/requirements format,No
+454,conda list,conda list --export,Low,List packages in export/requirements format,Yes
 455,conda list,conda list --md5,Low,List packages with MD5 checksums,No
 456,conda list,conda list --revisions,Low,Show package revision history,No
 457,conda list,conda list --size,Low,,No
 458,conda list,conda list --no-pip,Low,,No
 459,conda list,conda list -v,Low,Verbose package list,No
 460,conda list,conda list -q,Low,Quiet package list,No
-461,conda list,conda list --show-channel-urls,High,Show channel URLs for each package,No
-462,conda list,conda list -e,High,List in requirements export format (short flag),No
+461,conda list,conda list --show-channel-urls,High,Show channel URLs for each package,Yes
+462,conda list,conda list -e,High,List in requirements export format (short flag),Yes
 463,conda list,conda list --explicit --sha256,Low,Add SHA256 hashes to explicit output,No
 464,conda list,conda list --explicit --auth,Low,Keep authentication details in explicit URLs,No
 465,conda list,conda list -n <nonexistent env>,Low,Fails: environment not found,Yes
