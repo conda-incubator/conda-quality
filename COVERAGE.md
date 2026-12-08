@@ -9,7 +9,7 @@ run. The denominator is [`tests/inventory/commands.csv`](tests/inventory/command
 a hand-written inventory of 673 CLI cases. A case counts as automated when a
 test claims its `id` with `@pytest.mark.covers(...)`.
 
-**203 of 673 cases automated — 30.2%**
+**206 of 673 cases automated — 30.6%**
 
 `██████░░░░░░░░░░░░░░`
 
@@ -25,9 +25,9 @@ Where the gap actually matters. `Highest` and `High` are the rows to read first.
 | Priority | Cases | Automated | Remaining | Coverage |
 | --- | --: | --: | --: | --: |
 | Highest | 56 | 55 | 1 | 98.2% |
-| High | 114 | 73 | 41 | 64.0% |
+| High | 114 | 75 | 39 | 65.8% |
 | Medium | 84 | 22 | 62 | 26.2% |
-| Low | 276 | 49 | 227 | 17.8% |
+| Low | 276 | 50 | 226 | 18.1% |
 | Lowest | 143 | 4 | 139 | 2.8% |
 
 ## By subcommand
