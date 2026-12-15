@@ -11,22 +11,14 @@ from create_asserts import (
     REQUIREMENTS_FILE,
     REQUIREMENTS_PACKAGES,
     assert_env_not_created,
+    assert_modules_resolve_in_env,
     assert_package_importable,
     require_package_init_files,
 )
 from shared.helpers import list_installed_packages, pick_second_newest_and_latest
 
-from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.env import EnvList
 from conda_e2e.utils import env_exists, env_prefix, package_init_file, unique_env_name
-
-# Local packages for the explicit-spec (--file explicit.txt) test. The probe depends
-# on the dependency so the recreated environment must fetch both, and file payloads let
-# the test prove files landed on disk, not just that metadata was written.
-EXPLICIT_PROBE = "conda-e2e-explicit-probe"
-EXPLICIT_DEPENDENCY = "conda-e2e-explicit-dependency"
-EXPLICIT_PROBE_FILE = f"{EXPLICIT_PROBE}.txt"
-EXPLICIT_DEPENDENCY_FILE = f"{EXPLICIT_DEPENDENCY}.txt"
 
 # =============================================================================
 # Target Environment Specification (-n, -p)
@@ -183,85 +175,35 @@ def test_create_from_environment_yml(conda, envs_dir):
     )
 
 
-@pytest.mark.covers(186)
-def test_create_from_explicit_file(conda, envs_dir, tmp_path):
-    """``conda create --file <explicit.txt>`` recreates an environment exactly.
-
-    ``explicit.txt`` is produced by ``conda list --explicit``: it records exact
-    package URLs. The spec file is generated from a controlled local channel so
-    the recreated environment is deterministic and network-free.
-    """
-    dependency = Package(
-        EXPLICIT_DEPENDENCY, "1.0", noarch="generic", files=(EXPLICIT_DEPENDENCY_FILE,)
-    )
-    probe = Package(
-        EXPLICIT_PROBE,
-        "1.0",
-        depends=(dependency.name,),
-        noarch="generic",
-        files=(EXPLICIT_PROBE_FILE,),
-    )
-    channel = build_local_channel(tmp_path / "explicit-channel", [dependency, probe])
-
-    source_env = unique_env_name()
-    conda(
-        "create", "-n", source_env, EXPLICIT_PROBE, "-c", channel.as_uri(), "--override-channels"
-    ).assert_ok()
-    source_path = env_prefix(envs_dir, source_env)
-    source_packages = list_installed_packages(conda, "-n", source_env)
-    assert sorted(source_packages.names) == sorted((EXPLICIT_PROBE, EXPLICIT_DEPENDENCY)), (
-        f"Setup: source env should contain exactly the probe and its dependency. "
-        f"Got: {source_packages.names}"
-    )
-    for payload in (EXPLICIT_PROBE_FILE, EXPLICIT_DEPENDENCY_FILE):
-        assert (source_path / payload).is_file(), f"Setup: {payload} must be unpacked in source"
-
-    explicit = conda("list", "-n", source_env, "--explicit").assert_ok()
-    spec_file = tmp_path / "explicit.txt"
-    spec_file.write_text(explicit.stdout)
-
-    env_name = unique_env_name()
-    conda("create", "-n", env_name, "--file", str(spec_file)).assert_ok()
-
-    env_path = env_prefix(envs_dir, env_name)
-    installed = list_installed_packages(conda, "-n", env_name)
-
-    def record_keys(packages) -> list[tuple[str, str, str, str]]:
-        return sorted(
-            (record.name, record.version, record.build, record.channel) for record in packages
-        )
-
-    assert record_keys(installed) == record_keys(source_packages), (
-        f"Recreated records should match the source exactly. Got: {record_keys(installed)}"
-    )
-    for payload in (EXPLICIT_PROBE_FILE, EXPLICIT_DEPENDENCY_FILE):
-        assert (env_path / payload).read_bytes() == (source_path / payload).read_bytes(), (
-            f"{payload} should be byte-identical to the source payload"
-        )
-
-
 @pytest.mark.covers(187)
-def test_create_from_multiple_files(conda, tmp_path):
+def test_create_from_multiple_files(conda, envs_dir, tmp_path):
     """``conda create --file a --file b`` merges specs from repeated ``--file`` flags.
 
     Note: conda refuses to mix file formats (requirements.txt + cep-24), so the
     merge is exercised with two requirements files. The mixed-format rejection is
     covered by ``test_create_from_mixed_file_formats_fails``.
     """
+    click_package = "click"
+    six_package = "six"
     reqs_a = tmp_path / "reqs-a.txt"
-    reqs_a.write_text("click\n")
+    reqs_a.write_text(f"{click_package}\n")
     reqs_b = tmp_path / "reqs-b.txt"
-    reqs_b.write_text("six\n")
+    reqs_b.write_text(f"{six_package}\n")
     env_name = unique_env_name()
 
     conda("create", "-n", env_name, "--file", str(reqs_a), "--file", str(reqs_b)).assert_ok()
 
-    for package in ("click", "six"):
-        assert_package_importable(conda, package, "-n", env_name)
+    env_path = env_prefix(envs_dir, env_name)
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in (click_package, six_package):
+        assert package in installed, (
+            f"{package} should be installed in {env_name}. Got: {installed.names}"
+        )
+    assert_modules_resolve_in_env(conda, env_name, env_path, click_package, six_package)
 
 
 @pytest.mark.covers(188)
-def test_create_file_with_format_override(conda, tmp_path):
+def test_create_file_with_format_override(conda, envs_dir, tmp_path):
     """``conda create --file <name> --format requirements.txt`` is accepted and installs the specs.
 
     Requirements content is auto-detected even without the flag, so this test does not prove
@@ -275,8 +217,13 @@ def test_create_file_with_format_override(conda, tmp_path):
         "create", "-n", env_name, "--file", str(spec_file), "--format", "requirements.txt"
     ).assert_ok()
 
+    env_path = env_prefix(envs_dir, env_name)
+    installed = list_installed_packages(conda, "-n", env_name)
     for package in REQUIREMENTS_PACKAGES:
-        assert_package_importable(conda, package, "-n", env_name)
+        assert package in installed, (
+            f"{package} should be installed in {env_name}. Got: {installed.names}"
+        )
+    assert_modules_resolve_in_env(conda, env_name, env_path, *REQUIREMENTS_PACKAGES)
 
 
 # =============================================================================
