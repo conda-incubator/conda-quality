@@ -10,8 +10,9 @@ from create_asserts import (
     assert_env_not_created,
     assert_package_importable,
 )
+from shared.helpers import list_installed_packages
 
-from conda_e2e.utils import unique_env_name
+from conda_e2e.utils import env_prefix, unique_env_name
 
 # These tests check what --offline and -C do with the cache, so each test needs an empty
 # one that holds only what the test downloaded itself (with --download-only or --dry-run).
@@ -36,6 +37,24 @@ _NETWORK_BLOCKED = {
 # =============================================================================
 # Offline mode (--offline)
 # =============================================================================
+
+
+def test_create_offline_empty_env_with_rattler_and_fresh_cache(conda, envs_dir, cache_dir):
+    """``--offline --solver rattler`` creates an empty environment from a fresh cache."""
+    env_name = unique_env_name()
+    prefix = env_prefix(envs_dir, env_name)
+
+    assert not list(cache_dir.iterdir()), f"Expected an empty cache at {cache_dir}"
+    assert not prefix.exists(), f"Environment should not exist yet: {prefix}"
+
+    conda(
+        "create", "-n", env_name, "--offline", "--solver", "rattler", extra_env=_NETWORK_BLOCKED
+    ).assert_ok()
+
+    assert_env_created(conda, envs_dir, env_name)
+    assert (prefix / "conda-meta" / "history").is_file()
+    assert not list_installed_packages(conda, "-n", env_name).records
+    assert not list((prefix / "conda-meta").glob("*.json"))
 
 
 @pytest.mark.covers(170)

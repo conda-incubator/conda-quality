@@ -31,10 +31,16 @@ on:
         type: string
         required: false
         default: ""
+      canary-solver: &canary-solver
+        description: "install conda-rattler-solver from the dev channel"
+        type: boolean
+        required: false
+        default: false
   workflow_call:
     inputs:
       conda-version: *conda-version
       conda-channel: *conda-channel
+      canary-solver: *canary-solver
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -143,11 +149,20 @@ jobs:
           # the suite still finds `conda` via condabin.
           auto-activate-base: false
 
+      - name: Install canary solver
+        if: inputs.canary-solver
+        env:
+          CONDA_VERSION: ${{ inputs.conda-version }}
+          CONDA_CHANNEL: ${{ inputs.conda-channel }}
+          PYTHONPATH: src
+        run: pixi run python .github/scripts/setup_canary_solver.py
+
       - name: Run tests
         id: tests
         env:
           CONDA_VERSION: ${{ inputs.conda-version }}
           CONDA_CHANNEL: ${{ inputs.conda-channel }}
+          CANARY_SOLVER: ${{ inputs.canary-solver }}
           MATRIX_OS: ${{ matrix.os }}
           MATRIX_PYTHON: ${{ matrix.python-version }}
           # Number of pytest-xdist workers: macOS runners have 3 CPUs, Linux and Windows runners have 4.
@@ -159,7 +174,12 @@ jobs:
         # single source of truth (CANARY_DEV_CHANNEL in src/conda_e2e/update.py).
         run: |
           # Run in parallel. With worksteal, an idle worker takes tests queued for a busy one.
-          args=(-v -rs -n "$TEST_WORKERS" --dist worksteal --conda-version="${CONDA_VERSION:-latest}")
+          args=(-v -rs -n "$TEST_WORKERS" --dist worksteal)
+          if [ "$CANARY_SOLVER" = "true" ]; then
+            unset CONDA_E2E_CONDA_VERSION
+          else
+            args+=(--conda-version="${CONDA_VERSION:-latest}")
+          fi
           # The channel server sometimes rejects a request with HTTP 403 for a moment, and
           # conda doesn't retry a 403. Rerun only those tests, so a real 403 still fails.
           args+=(--only-rerun "HTTP 403" --reruns "$TEST_RERUNS" --reruns-delay "$TEST_RERUNS_DELAY")
