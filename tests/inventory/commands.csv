@@ -671,6 +671,6 @@ id,group,command,priority,expected,automated
 670,conda env,conda env create --file <file without name>,Low,Fails: environment file has no name and no -n or -p is provided,Yes
 671,conda env,conda env create --file environment.yml --dry-run with existing name,High,Preserve an existing environment during dry-run,Yes
 672,conda env,conda env remove <unknown option>,Low,Fails: unrecognized arguments,Yes
-673,conda env,conda env remove -n <env name>,High,With auto-confirm disabled, prompts for confirmation and preserves the environment when declined,Yes
+673,conda env,conda env remove -n <env name>,High,"With auto-confirm disabled, prompts for confirmation and preserves the environment when declined",Yes
 675,conda create,conda create -n <env name> --offline --solver rattler,High,Create an empty environment offline with a fresh package cache,Yes
 676,conda create,conda create -n <env name> <package>,High,Hardlink package files from the cache by default,Yes
