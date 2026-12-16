@@ -3,11 +3,17 @@
 
 from __future__ import annotations
 
+import logging
 import os
+
+from packaging.version import Version
 
 from conda_e2e.runner import CliRunner
 from conda_e2e.update import CANARY_DEV_CHANNEL, update_base_conda
 from conda_e2e.utils import env_without_conda_vars
+
+MIN_RATTLER_SOLVER_VERSION = "26.11.0.28+g707b4b3"
+logger = logging.getLogger(__name__)
 
 
 def main() -> None:
@@ -38,7 +44,7 @@ def main() -> None:
         "-c",
         "conda-forge",
         "--override-channels",
-        f"{CANARY_DEV_CHANNEL}::conda-rattler-solver",
+        f"{CANARY_DEV_CHANNEL}::conda-rattler-solver>={MIN_RATTLER_SOLVER_VERSION}",
     ).assert_ok()
     conda_after = runner("--version").assert_ok().stdout.strip()
     python_after = runner("run", "-n", "base", "python", "--version").assert_ok().stdout.strip()
@@ -47,9 +53,29 @@ def main() -> None:
             "Canary solver installation changed conda or Python: "
             f"{conda_before} -> {conda_after}; {python_before} -> {python_after}"
         )
-    result = runner("list", "-n", "base", "--show-channel-urls", "conda-rattler-solver")
-    print(result.assert_ok().stdout)
+    result = runner(
+        "list", "-n", "base", "--no-pip", "--json", "^(conda-rattler-solver|py-rattler)$"
+    )
+    packages = {package["name"]: package for package in result.assert_ok().json()}
+    for name, package in packages.items():
+        logger.info("%s %s %s", name, package.get("version"), package.get("build_string"))
+    solver = packages.get("conda-rattler-solver", {})
+    solver_version = solver.get("version")
+    if (
+        solver_version is None
+        or Version(solver_version) < Version(MIN_RATTLER_SOLVER_VERSION)
+        or solver.get("channel") != CANARY_DEV_CHANNEL
+    ):
+        raise RuntimeError(
+            f"Expected conda-rattler-solver >={MIN_RATTLER_SOLVER_VERSION} "
+            f"from {CANARY_DEV_CHANNEL}"
+        )
+    logger.info("Verified solver channel: %s", CANARY_DEV_CHANNEL)
+    if "py-rattler" not in packages:
+        raise RuntimeError("Expected py-rattler to be installed")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING)
+    logger.setLevel(logging.INFO)
     main()
