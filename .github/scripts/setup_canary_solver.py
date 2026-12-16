@@ -44,7 +44,7 @@ def main() -> None:
         "-c",
         "conda-forge",
         "--override-channels",
-        f"{CANARY_DEV_CHANNEL}::conda-rattler-solver>={MIN_RATTLER_SOLVER_VERSION}",
+        f"{CANARY_DEV_CHANNEL}::conda-rattler-solver >={MIN_RATTLER_SOLVER_VERSION}",
     ).assert_ok()
     conda_after = runner("--version").assert_ok().stdout.strip()
     python_after = runner("run", "-n", "base", "python", "--version").assert_ok().stdout.strip()
@@ -53,9 +53,7 @@ def main() -> None:
             "Canary solver installation changed conda or Python: "
             f"{conda_before} -> {conda_after}; {python_before} -> {python_after}"
         )
-    result = runner(
-        "list", "-n", "base", "--no-pip", "--json", "^(conda-rattler-solver|py-rattler)$"
-    )
+    result = runner("list", "-n", "base", "--no-pip", "--json", "rattler")
     packages = {package["name"]: package for package in result.assert_ok().json()}
     for name, package in packages.items():
         logger.info("%s %s %s", name, package.get("version"), package.get("build_string"))
