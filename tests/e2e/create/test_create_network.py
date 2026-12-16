@@ -39,6 +39,7 @@ _NETWORK_BLOCKED = {
 # =============================================================================
 
 
+@pytest.mark.covers(675)
 def test_create_offline_empty_env_with_rattler_and_fresh_cache(conda, envs_dir, cache_dir):
     """``--offline --solver rattler`` creates an empty environment from a fresh cache."""
     env_name = unique_env_name()
@@ -146,6 +147,7 @@ def test_create_use_index_cache_uses_expired_repodata(conda, envs_dir):
     assert_package_importable(conda, PACKAGE_NAME, "-n", env_name)
 
 
+@pytest.mark.covers(169)
 def test_create_without_use_index_cache_revalidates_expired_repodata(conda, envs_dir):
     """Without ``-C``, stale repodata requires a server request before solving."""
     env_name = unique_env_name()
