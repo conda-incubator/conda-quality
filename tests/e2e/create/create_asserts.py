@@ -154,15 +154,16 @@ def assert_modules_resolve_in_env(
     """
     if not modules:
         raise ValueError("assert_modules_resolve_in_env requires at least one module")
+    # Single line with module names passed as argv: ``conda run`` on Windows
+    # wraps the command in a batch script, where embedded newlines truncate it.
+    # ``-I`` isolates the probe from host ``PYTHONPATH`` and user site-packages
+    # so an external copy of a module cannot shadow the one in the environment.
     program = (
-        "import importlib, json, sys\n"
-        f"modules = {list(modules)!r}\n"
-        "print(json.dumps("
-        "[sys.executable] + "
-        "[importlib.import_module(module).__file__ for module in modules]"
-        "))"
+        "import importlib, json, sys; "
+        "print(json.dumps([sys.executable] + "
+        "[importlib.import_module(m).__file__ for m in sys.argv[1:]]))"
     )
-    result = conda("run", "-n", env_name, "python", "-c", program).assert_ok()
+    result = conda("run", "-n", env_name, "python", "-I", "-c", program, *modules).assert_ok()
     interpreter, *module_files = result.json()
     root = Path(env_path).resolve()
     resolved = [("python interpreter", interpreter), *zip(modules, module_files, strict=True)]
