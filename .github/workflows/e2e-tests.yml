@@ -31,8 +31,8 @@ on:
         type: string
         required: false
         default: ""
-      # Temporary: remove this input, workflow_call alias, solver step, and
-      # canary branch once CI gets the fixed solver normally.
+      # Temporary: remove this input, workflow_call alias, job flag, solver step,
+      # and canary branch once CI gets the fixed solver normally.
       canary-solver: &canary-solver
         description: "install conda-rattler-solver from the dev channel"
         type: boolean
@@ -80,6 +80,8 @@ jobs:
     name: ${{ matrix.os }} · py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      CANARY_SOLVER: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || inputs.canary-solver }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,7 +154,7 @@ jobs:
           auto-activate-base: false
 
       - name: Install canary solver
-        if: inputs.canary-solver
+        if: env.CANARY_SOLVER == 'true'
         env:
           CONDA_VERSION: ${{ inputs.conda-version }}
           CONDA_CHANNEL: ${{ inputs.conda-channel }}
@@ -164,7 +166,6 @@ jobs:
         env:
           CONDA_VERSION: ${{ inputs.conda-version }}
           CONDA_CHANNEL: ${{ inputs.conda-channel }}
-          CANARY_SOLVER: ${{ inputs.canary-solver }}
           MATRIX_OS: ${{ matrix.os }}
           MATRIX_PYTHON: ${{ matrix.python-version }}
           # Number of pytest-xdist workers: macOS runners have 3 CPUs, Linux and Windows runners have 4.
