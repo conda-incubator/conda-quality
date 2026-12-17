@@ -37,7 +37,7 @@ on:
         description: "install conda-rattler-solver from the dev channel"
         type: boolean
         required: false
-        default: false
+        default: true
   workflow_call:
     inputs:
       conda-version: *conda-version
