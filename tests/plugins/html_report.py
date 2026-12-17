@@ -131,9 +131,10 @@ def _cli_extra(number: int, result: CommandResult) -> dict[str, Any]:
     summary = escape(f"{number}. {_cli_label(result)} ({status})")
     body = result.describe(max_stream_chars=_MAX_STREAM_CHARS)
     if len(result.stderr) > _MAX_STREAM_CHARS:
-        marker = result.stderr.find("Fatal Python error:")
-        if marker >= 0:
-            body += f"\n--- fatal error excerpt ---\n{result.stderr[marker : marker + 4000]}"
+        marker = re.search(r"Fatal Python error:|Windows fatal exception:", result.stderr)
+        if marker is not None:
+            excerpt = result.stderr[marker.start() : marker.start() + 4000]
+            body += f"\n--- fatal error excerpt ---\n{excerpt}"
     return html_extras.html(
         f"<details><summary>{summary}</summary><pre>{escape(body)}</pre></details>"
     )

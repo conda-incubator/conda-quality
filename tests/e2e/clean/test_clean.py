@@ -57,22 +57,24 @@ EXPECTED_HELP = {
 def _cache_snapshot(cache_dir: Path) -> str:
     """Return bounded, non-following metadata for the sandbox package cache."""
     lines = []
-    remaining = 200
     pending = [(cache_dir, False)]
+    truncated = False
     try:
-        while pending and remaining:
+        while pending and len(lines) < 200:
             path, scan_root = pending.pop()
             relative = path.relative_to(cache_dir)
             try:
                 metadata = path.lstat()
                 if not scan_root:
-                    remaining -= 1
                     lines.append(
                         f"{str(relative)[:512]!r}: mode={stat.filemode(metadata.st_mode)} "
                         f"size={metadata.st_size} links={metadata.st_nlink} "
                         f"inode={metadata.st_ino} mtime_ns={metadata.st_mtime_ns}"
                     )
-                if stat.S_ISDIR(metadata.st_mode):
+                reparse_point = getattr(metadata, "st_file_attributes", 0) & getattr(
+                    stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400
+                )
+                if stat.S_ISDIR(metadata.st_mode) and not reparse_point:
                     if path == cache_dir and not scan_root:
                         pending.extend([(path, True), (path / "cache", False)])
                         continue
@@ -80,19 +82,26 @@ def _cache_snapshot(cache_dir: Path) -> str:
                         for entry in entries:
                             if scan_root and entry.name == "cache":
                                 continue
-                            if len(pending) >= remaining:
-                                lines.append("[snapshot truncated]")
+                            if len(pending) >= 200 - len(lines):
+                                truncated = True
                                 break
                             pending.append((path / entry.name, False))
-            except FileNotFoundError as exc:
-                if path != cache_dir / "cache":
-                    lines.append(f"{str(relative)[:512]!r}: {type(exc).__name__}: {str(exc)[:512]}")
             except OSError as exc:
-                lines.append(f"{str(relative)[:512]!r}: {type(exc).__name__}: {str(exc)[:512]}")
-        if pending:
-            lines.append("[snapshot truncated]")
+                if not isinstance(exc, FileNotFoundError) or path != cache_dir / "cache":
+                    if len(lines) < 200:
+                        lines.append(
+                            f"{str(relative)[:512]!r}: {type(exc).__name__}: {str(exc)[:512]}"
+                        )
+                    else:
+                        truncated = True
+        truncated = truncated or bool(pending)
     except Exception as exc:
-        lines.append(f"[snapshot error: {type(exc).__name__}: {str(exc)[:512]}]")
+        if len(lines) < 200:
+            lines.append(f"[snapshot error: {type(exc).__name__}: {str(exc)[:512]}]")
+        else:
+            truncated = True
+    if truncated:
+        lines.append("[snapshot truncated]")
     return "\n".join(lines)
 
 
