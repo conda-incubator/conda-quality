@@ -179,6 +179,7 @@ def test_create_from_environment_yml(conda, envs_dir):
 # =============================================================================
 
 
+@pytest.mark.covers(676)
 @pytest.mark.isolated_pkgs_cache
 def test_create_hardlinks_to_cache_by_default(conda, envs_dir, cache_dir):
     """``conda create`` hardlinks package files to the cache by default."""
