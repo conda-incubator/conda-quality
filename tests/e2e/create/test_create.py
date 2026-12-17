@@ -231,6 +231,7 @@ def test_create_file_with_format_override(conda, envs_dir, tmp_path):
 # =============================================================================
 
 
+@pytest.mark.covers(676)
 @pytest.mark.isolated_pkgs_cache
 def test_create_hardlinks_to_cache_by_default(conda, envs_dir, cache_dir):
     """``conda create`` hardlinks package files to the cache by default."""
