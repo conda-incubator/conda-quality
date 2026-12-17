@@ -184,9 +184,9 @@ id,group,command,priority,expected,automated
 183,conda create,conda create -n test-subdir --subdir linux-64 python=3.12 --dry-run,Medium,,No
 184,conda create,conda create -n test-subdir-win --subdir win-64 python=3.12 --dry-run,Medium,,No
 185,conda create,conda create -n test-reqstxt --file reqs.txt -y,High,,Yes
-186,conda create,conda create -n test-explicit --file explicit.txt -y,High,,No
-187,conda create,conda create -n test-multifile --file reqs.txt --file environment.yml -y,High,,No
-188,conda create,conda create -n test-format --file reqs.txt --format requirements.txt -y,High,,No
+186,conda create,conda create -n test-explicit --file explicit.txt -y,High,,Yes
+187,conda create,conda create -n test-multifile --file reqs-a.txt --file reqs-b.txt -y,High,Repeated --file flags merge both same-format specs; every package is installed,Yes
+188,conda create,conda create -n test-format --file reqs.txt --format requirements.txt -y,High,,Yes
 189,conda create,conda create -n test-copy python=3.12 --copy -y,High,,Yes
 190,conda create,conda create -n test-clobber python=3.12 --clobber -y,High,,No
 191,conda create,conda create -n test-shortcuts-only jupyter --shortcuts-only jupyter -y,High,,No
@@ -672,5 +672,6 @@ id,group,command,priority,expected,automated
 671,conda env,conda env create --file environment.yml --dry-run with existing name,High,Preserve an existing environment during dry-run,Yes
 672,conda env,conda env remove <unknown option>,Low,Fails: unrecognized arguments,Yes
 673,conda env,conda env remove -n <env name>,High,"With auto-confirm disabled, prompts for confirmation and preserves the environment when declined",Yes
+674,conda create,conda create -n <env name> --file requirements.txt --file environment.yml,High,Fails: EnvironmentFileTypeMismatchError (mixed input formats are rejected),Yes
 675,conda create,conda create -n <env name> --offline --solver rattler,High,Create an empty environment offline with a fresh package cache,Yes
 676,conda create,conda create -n <env name> <package>,High,Hardlink package files from the cache by default,Yes

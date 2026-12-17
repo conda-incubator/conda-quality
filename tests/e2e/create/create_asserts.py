@@ -132,3 +132,43 @@ def assert_package_importable(
 
     module_name = import_name or package_name
     conda("run", *target, "python", "-c", f"import {module_name}").assert_ok()
+
+
+def assert_modules_resolve_in_env(
+    conda: Callable,
+    env_name: str,
+    env_path: Path,
+    *modules: str,
+) -> None:
+    """Assert the interpreter and ``modules`` resolve inside the environment.
+
+    Runs ``python -c`` inside the environment via ``conda run`` and checks
+    ``sys.executable`` and each module's ``__file__`` against the environment
+    path, so a passing import cannot silently come from a different Python.
+
+    Args:
+        conda: The conda runner fixture.
+        env_name: The environment to run in.
+        env_path: The expected environment prefix.
+        modules: Import names to resolve.
+    """
+    if not modules:
+        raise ValueError("assert_modules_resolve_in_env requires at least one module")
+    # Single line with module names passed as argv: ``conda run`` on Windows
+    # wraps the command in a batch script, where embedded newlines truncate it.
+    # ``-I`` isolates the probe from host ``PYTHONPATH`` and user site-packages
+    # so an external copy of a module cannot shadow the one in the environment.
+    program = (
+        "import importlib, json, sys; "
+        "print(json.dumps([sys.executable] + "
+        "[importlib.import_module(m).__file__ for m in sys.argv[1:]]))"
+    )
+    result = conda("run", "-n", env_name, "python", "-I", "-c", program, *modules).assert_ok()
+    interpreter, *module_files = result.json()
+    root = Path(env_path).resolve()
+    resolved = [("python interpreter", interpreter), *zip(modules, module_files, strict=True)]
+    for label, raw_path in resolved:
+        resolved_path = Path(raw_path).resolve()
+        assert resolved_path.is_relative_to(root), (
+            f"{label} resolves to {resolved_path}, which is outside {root}"
+        )

@@ -12,7 +12,7 @@ import pytest
 
 from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.list import PackageList
-from conda_e2e.utils import is_same_path
+from conda_e2e.utils import env_prefix, is_same_path, unique_env_name
 
 if TYPE_CHECKING:
     from conda_e2e.result import CommandResult
@@ -36,6 +36,20 @@ def assert_local_file_url(url: str, expected_path: Path) -> None:
     assert is_same_path(url2pathname(parsed.path), expected_path), (
         f"URL should resolve to {expected_path}, got: {url!r}"
     )
+
+
+def assert_packages_from_channel(packages: PackageList, channel: Path, *expected: Package) -> None:
+    """Assert ``packages`` reports exactly ``expected`` built from ``channel``.
+
+    Records are compared as a multiset of ``(name, version, build)`` and each
+    record's channel URL is resolved against ``channel``, so duplicate, missing,
+    or misattributed records cannot pass.
+    """
+    actual = sorted((r.name, r.version, r.build) for r in packages)
+    expected_records = sorted((p.name, p.version, p.metadata["build"]) for p in expected)
+    assert actual == expected_records, f"Expected {expected_records}. Got: {actual}"
+    for record in packages:
+        assert_local_file_url(record.channel, channel)
 
 
 def expected_export_records(*packages: Package) -> list[str]:
@@ -264,16 +278,29 @@ def test_list_explicit_reports_package_urls(conda, installed_list_environment):
         )
 
 
-@pytest.mark.covers(453)
-def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_list_environment):
-    """``conda list --explicit`` output recreates the same packages, payloads included."""
-    env_name, env_path, _, probe, dependency = installed_list_environment
+@pytest.mark.covers(186, 453)
+@pytest.mark.parametrize("target_kind", ["name", "prefix"])
+def test_list_explicit_output_recreates_environment(
+    conda, envs_dir, tmp_path, installed_list_environment, target_kind
+):
+    """``conda list --explicit`` output recreates the same packages, payloads included.
+
+    Parametrized over both supported target selectors, ``-n`` and ``-p``.
+    """
+    env_name, env_path, channel, probe, dependency = installed_list_environment
     explicit = conda("list", "-n", env_name, "--explicit").assert_ok()
     spec_file = tmp_path / "explicit.txt"
     spec_file.write_text(explicit.stdout)
 
-    recreated_path = tmp_path / "recreated-environment"
-    conda("create", "-p", recreated_path, "--file", spec_file).assert_ok()
+    if target_kind == "name":
+        recreated_name = unique_env_name()
+        recreated_path = env_prefix(envs_dir, recreated_name)
+        recreate_args = ["-n", recreated_name]
+    else:
+        recreated_path = tmp_path / "recreated-environment"
+        recreate_args = ["-p", str(recreated_path)]
+
+    conda("create", *recreate_args, "--file", str(spec_file)).assert_ok()
     probe_payload = recreated_path / PROBE_FILE
     assert probe_payload.is_file(), f"Probe payload must be unpacked at {probe_payload}"
     assert probe_payload.read_bytes() == (env_path / PROBE_FILE).read_bytes(), (
@@ -287,14 +314,11 @@ def test_list_explicit_output_recreates_environment(conda, tmp_path, installed_l
         f"Dependency payload content differs: {dependency_payload}"
     )
 
-    recreated = PackageList.from_stdout(conda("list", "-p", recreated_path).assert_ok())
-    expected = {
-        (probe.name, probe.version, probe.metadata["build"]),
-        (dependency.name, dependency.version, dependency.metadata["build"]),
-    }
-    assert {(record.name, record.version, record.build) for record in recreated} == expected, (
-        f"Unexpected recreated packages: {recreated.names}"
-    )
+    source = PackageList.from_stdout(conda("list", "-n", env_name).assert_ok())
+    assert_packages_from_channel(source, channel, probe, dependency)
+
+    recreated = PackageList.from_stdout(conda("list", *recreate_args).assert_ok())
+    assert_packages_from_channel(recreated, channel, probe, dependency)
 
 
 @pytest.mark.covers(454)
