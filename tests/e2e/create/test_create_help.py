@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
+
 import pytest
 from shared.help_command_helpers import flags, parse_help
+from shared.helpers import has_active_pycosat_solver
 
 EXPECTED_HELP = {
     "usage": "usage: conda create",
@@ -92,4 +95,7 @@ EXPECTED_HELP = {
 def test_create_help_matches_contract(conda):
     """``conda create --help`` renders the expected structural contract."""
     output = conda("create", "--help").assert_ok().stdout
-    assert parse_help(output) == EXPECTED_HELP, f"Output:\n{output}"
+    expected = deepcopy(EXPECTED_HELP)
+    if has_active_pycosat_solver(conda):
+        expected["sections"]["Solver Mode Modifiers:"][frozenset({"--solver"})].add("pycosat")
+    assert parse_help(output) == expected, f"Output:\n{output}"

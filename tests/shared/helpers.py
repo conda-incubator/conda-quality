@@ -37,6 +37,17 @@ def list_installed_packages(conda: Callable, *target: str) -> PackageList:
     return PackageList.from_json(conda("list", *target, "--json").assert_ok())
 
 
+def has_active_pycosat_solver(conda: Callable) -> bool:
+    """Check whether the pycosat solver plugin is active."""
+    plugins = conda("plugins", "list", "--json").assert_ok().json()
+    return any(
+        plugin["name"] == "conda-pycosat-solver"
+        and plugin["status"] == "active"
+        and "solvers" in plugin["hooks"]
+        for plugin in plugins
+    )
+
+
 def search_versions(conda: Callable, package_name: str) -> list[str]:
     """Return all available versions for ``package_name``, sorted ascending."""
     search_result = SearchResult.from_json(conda("search", package_name, "--json").assert_ok())

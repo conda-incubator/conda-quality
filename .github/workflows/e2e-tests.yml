@@ -143,6 +143,13 @@ jobs:
           # the suite still finds `conda` via condabin.
           auto-activate-base: false
 
+      - name: Install and verify zsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zsh
+          pixi run python -c 'import shutil, sys; sys.exit(0 if shutil.which("zsh") else "zsh not found on PATH")'
+
       - name: Run tests
         id: tests
         env:
