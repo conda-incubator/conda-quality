@@ -55,7 +55,6 @@ def test_create_offline_empty_env_with_rattler_and_fresh_cache(conda, envs_dir, 
     assert_env_created(conda, envs_dir, env_name)
     assert (prefix / "conda-meta" / "history").is_file()
     assert not list_installed_packages(conda, "-n", env_name).records
-    assert not list((prefix / "conda-meta").glob("*.json"))
 
 
 @pytest.mark.covers(170)

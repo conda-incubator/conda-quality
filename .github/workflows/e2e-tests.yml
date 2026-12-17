@@ -31,6 +31,8 @@ on:
         type: string
         required: false
         default: ""
+      # Temporary: remove this input, workflow_call alias, solver step, and
+      # canary branch once CI gets the fixed solver normally.
       canary-solver: &canary-solver
         description: "install conda-rattler-solver from the dev channel"
         type: boolean
@@ -175,9 +177,7 @@ jobs:
         run: |
           # Run in parallel. With worksteal, an idle worker takes tests queued for a busy one.
           args=(-v -rs -n "$TEST_WORKERS" --dist worksteal)
-          if [ "$CANARY_SOLVER" = "true" ]; then
-            unset CONDA_E2E_CONDA_VERSION
-          else
+          if [ "$CANARY_SOLVER" != "true" ]; then
             args+=(--conda-version="${CONDA_VERSION:-latest}")
           fi
           # The channel server sometimes rejects a request with HTTP 403 for a moment, and

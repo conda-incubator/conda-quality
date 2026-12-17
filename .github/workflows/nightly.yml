@@ -78,3 +78,6 @@ jobs:
     needs: check_new_version
     if: ${{ needs.check_new_version.outputs.changed == 'true' || inputs.force }}
     uses: ./.github/workflows/e2e-tests.yml
+    with:
+      # Temporary: remove once CI gets the fixed rattler solver normally.
+      canary-solver: true

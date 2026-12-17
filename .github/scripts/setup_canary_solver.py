@@ -12,6 +12,7 @@ from conda_e2e.runner import CliRunner
 from conda_e2e.update import CANARY_DEV_CHANNEL, update_base_conda
 from conda_e2e.utils import env_without_conda_vars
 
+# Temporary: remove this setup once CI gets the fixed rattler solver normally.
 MIN_RATTLER_SOLVER_VERSION = "26.11.0.28+g707b4b3"
 logger = logging.getLogger(__name__)
 
