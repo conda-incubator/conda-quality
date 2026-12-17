@@ -125,9 +125,18 @@ def _cli_extra(number: int, result: CommandResult) -> dict[str, Any]:
 
     Collapsed because a failed test's traceback already shows the failing command.
     """
-    summary = escape(f"{number}. {_cli_label(result)} (exit {result.returncode})")
-    body = escape(result.describe(max_stream_chars=_MAX_STREAM_CHARS))
-    return html_extras.html(f"<details><summary>{summary}</summary><pre>{body}</pre></details>")
+    status = f"exit {result.returncode}"
+    if result.termination:
+        status += f", {result.termination}"
+    summary = escape(f"{number}. {_cli_label(result)} ({status})")
+    body = result.describe(max_stream_chars=_MAX_STREAM_CHARS)
+    if len(result.stderr) > _MAX_STREAM_CHARS:
+        marker = result.stderr.find("Fatal Python error:")
+        if marker >= 0:
+            body += f"\n--- fatal error excerpt ---\n{result.stderr[marker : marker + 4000]}"
+    return html_extras.html(
+        f"<details><summary>{summary}</summary><pre>{escape(body)}</pre></details>"
+    )
 
 
 @pytest.hookimpl(wrapper=True)

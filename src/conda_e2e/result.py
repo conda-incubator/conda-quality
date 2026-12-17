@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import signal
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -32,6 +34,24 @@ class CommandResult:
     returncode: int
     stdout: str
     stderr: str
+    timed_out: bool = False
+    duration: float | None = None
+
+    @property
+    def termination(self) -> str | None:
+        """Describe a timeout, signal, or high-bit Windows exit status."""
+        if self.timed_out:
+            return "timed out"
+        if os.name != "nt" and self.returncode < 0:
+            number = -self.returncode
+            try:
+                name = signal.Signals(number).name
+            except ValueError:
+                return f"terminated by signal {number}"
+            return f"terminated by signal {number} ({name})"
+        if os.name == "nt" and self.returncode & 0xFFFFFFFF >= 0x80000000:
+            return f"Windows exit status 0x{self.returncode & 0xFFFFFFFF:08X}"
+        return None
 
     @property
     def command(self) -> str:
@@ -77,9 +97,12 @@ class CommandResult:
             str: The formatted block.
 
         """
+        duration = f"duration: {self.duration:.3f}s\n" if self.duration is not None else ""
         return (
             f"$ {self.command}\n"
-            f"exit code: {self.returncode}\n"
+            f"exit code: {self.returncode}"
+            f"{f' ({self.termination})' if self.termination else ''}\n"
+            f"{duration}"
             f"--- stdout ---\n{_clip(self.stdout, max_stream_chars)}\n"
             f"--- stderr ---\n{_clip(self.stderr, max_stream_chars)}"
         )
@@ -88,7 +111,8 @@ class CommandResult:
         """Assert the command succeeded; return self for chaining."""
         if not self.ok:
             raise AssertionError(
-                f"command failed with exit code {self.returncode}\n"
+                f"command failed with exit code {self.returncode}"
+                f"{f' ({self.termination})' if self.termination else ''}\n"
                 f"  cmd: {self.command}\n"
                 f"  stdout:\n{self.stdout}\n"
                 f"  stderr:\n{self.stderr}"

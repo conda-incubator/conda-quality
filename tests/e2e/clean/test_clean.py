@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+import os
 import re
+import stat
+from html import escape
 from typing import TYPE_CHECKING
 
 import pytest
+from pytest_html import extras as html_extras
 from shared.help_command_helpers import flags, parse_help
 from shared.helpers import PROCEED_PROMPT, has_package_archives
 
@@ -48,6 +52,48 @@ EXPECTED_HELP = {
 # =============================================================================
 # Helper functions
 # =============================================================================
+
+
+def _cache_snapshot(cache_dir: Path) -> str:
+    """Return bounded, non-following metadata for the sandbox package cache."""
+    lines = []
+    remaining = 200
+    pending = [(cache_dir, False)]
+    try:
+        while pending and remaining:
+            path, scan_root = pending.pop()
+            relative = path.relative_to(cache_dir)
+            try:
+                metadata = path.lstat()
+                if not scan_root:
+                    remaining -= 1
+                    lines.append(
+                        f"{str(relative)[:512]!r}: mode={stat.filemode(metadata.st_mode)} "
+                        f"size={metadata.st_size} links={metadata.st_nlink} "
+                        f"inode={metadata.st_ino} mtime_ns={metadata.st_mtime_ns}"
+                    )
+                if stat.S_ISDIR(metadata.st_mode):
+                    if path == cache_dir and not scan_root:
+                        pending.extend([(path, True), (path / "cache", False)])
+                        continue
+                    with os.scandir(path) as entries:
+                        for entry in entries:
+                            if scan_root and entry.name == "cache":
+                                continue
+                            if len(pending) >= remaining:
+                                lines.append("[snapshot truncated]")
+                                break
+                            pending.append((path / entry.name, False))
+            except FileNotFoundError as exc:
+                if path != cache_dir / "cache":
+                    lines.append(f"{str(relative)[:512]!r}: {type(exc).__name__}: {str(exc)[:512]}")
+            except OSError as exc:
+                lines.append(f"{str(relative)[:512]!r}: {type(exc).__name__}: {str(exc)[:512]}")
+        if pending:
+            lines.append("[snapshot truncated]")
+    except Exception as exc:
+        lines.append(f"[snapshot error: {type(exc).__name__}: {str(exc)[:512]}]")
+    return "\n".join(lines)
 
 
 def _has_index_cache(cache_dir: Path) -> bool:
@@ -250,7 +296,7 @@ def test_clean_all(conda, cache_dir, orphan_packages):
 
 
 @pytest.mark.covers(32)
-def test_clean_all_idempotent(conda, cache_dir):
+def test_clean_all_idempotent(conda, cache_dir, extras):
     """``conda clean --all`` run again reports nothing left to remove.
 
     First run orphans (env removed) and removes everything; the second run's
@@ -262,6 +308,16 @@ def test_clean_all_idempotent(conda, cache_dir):
 
     # First run: removes tarballs, index cache, and the now-orphaned packages.
     conda("clean", "--all").assert_ok()
+    try:
+        snapshot = _cache_snapshot(cache_dir)
+        extras.append(
+            html_extras.html(
+                "<details><summary>Cache after first clean</summary>"
+                f"<pre>{escape(snapshot)}</pre></details>"
+            )
+        )
+    except Exception as exc:
+        print(f"Cache snapshot unavailable: {type(exc).__name__}: {str(exc)[:512]}")
     _assert_cache_state(cache_dir, index_cache=False, tarballs=False, extracted=False)
 
     # Second run: everything above is already gone.
