@@ -3,11 +3,8 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
-
 import pytest
 from shared.help_command_helpers import flags, parse_help
-from shared.helpers import has_active_pycosat_solver
 
 EXPECTED_HELP = {
     "usage": "usage: conda install",
@@ -81,7 +78,7 @@ EXPECTED_HELP = {
             "--no-deps",
             "--no-pin",
             "--only-deps",
-            ("--solver", {"classic", "libmamba", "rattler"}),
+            ("--solver", {"classic", "libmamba", "pycosat", "rattler"}),
             "--strict-channel-priority",
             "--update-all, --all",
             "--update-deps",
@@ -121,7 +118,4 @@ EXPECTED_HELP = {
 def test_install_help_matches_contract(conda):
     """``conda install --help`` renders the expected structural contract."""
     output = conda("install", "--help").assert_ok().stdout
-    expected = deepcopy(EXPECTED_HELP)
-    if has_active_pycosat_solver(conda):
-        expected["sections"]["Solver Mode Modifiers:"][frozenset({"--solver"})].add("pycosat")
-    assert parse_help(output) == expected, f"Output:\n{output}"
+    assert parse_help(output) == EXPECTED_HELP, f"Output:\n{output}"
