@@ -63,7 +63,7 @@ EXPECTED_HELP = {
             "--only-deps",
             "--no-pin",
             "--no-default-packages",
-            ("--solver", {"classic", "libmamba", "rattler"}),
+            ("--solver", {"classic", "libmamba", "pycosat", "rattler"}),
         ),
         "Package Linking and Install-time Options:": flags(
             "--copy", "--no-shortcuts", "--shortcuts-only", "--clobber"
