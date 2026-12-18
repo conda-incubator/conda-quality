@@ -34,9 +34,11 @@ class CommandResult:
     returncode: int
     stdout: str
     stderr: str
+    # Temporary solver-crash diagnostics; remove these fields and their runner uses when fixed.
     timed_out: bool = False
     duration: float | None = None
 
+    # Temporary solver-crash diagnostics; remove termination details when the flakiness is fixed.
     @property
     def termination(self) -> str | None:
         """Describe a timeout, signal, or high-bit Windows exit status."""

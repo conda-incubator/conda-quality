@@ -130,6 +130,7 @@ def _cli_extra(number: int, result: CommandResult) -> dict[str, Any]:
         status += f", {result.termination}"
     summary = escape(f"{number}. {_cli_label(result)} ({status})")
     body = result.describe(max_stream_chars=_MAX_STREAM_CHARS)
+    # Temporary solver-crash diagnostics; remove this excerpt when the flakiness is fixed.
     if len(result.stderr) > _MAX_STREAM_CHARS:
         marker = re.search(r"Fatal Python error:|Windows fatal exception:", result.stderr)
         if marker is not None:

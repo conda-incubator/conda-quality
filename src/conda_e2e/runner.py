@@ -163,6 +163,7 @@ class CliRunner:
                 run_env.update(extra_env)
 
         cmd = popen_args if isinstance(popen_args, tuple) else (popen_args,)
+        # Temporary solver-crash timing; remove with CommandResult.duration when fixed.
         started = time.monotonic()
         try:
             logger.info("Executing command '%s'", popen_args)

@@ -155,6 +155,7 @@ jobs:
           # How many times to rerun a test that failed with HTTP 403, and the seconds between reruns.
           TEST_RERUNS: "2"
           TEST_RERUNS_DELAY: "5"
+          # Temporary solver-crash diagnostics; remove when the flakiness is fixed.
           PYTHONFAULTHANDLER: "1"
         # Pass --conda-channel only when set, so a blank input falls back to the
         # single source of truth (CANARY_DEV_CHANNEL in src/conda_e2e/update.py).

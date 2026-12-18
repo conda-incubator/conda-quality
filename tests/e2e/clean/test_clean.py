@@ -54,6 +54,7 @@ EXPECTED_HELP = {
 # =============================================================================
 
 
+# Temporary clean-flake diagnostics; remove this helper with its call when fixed.
 def _cache_snapshot(cache_dir: Path) -> str:
     """Return bounded, non-following metadata for the sandbox package cache."""
     lines = []
@@ -317,6 +318,7 @@ def test_clean_all_idempotent(conda, cache_dir, extras):
 
     # First run: removes tarballs, index cache, and the now-orphaned packages.
     conda("clean", "--all").assert_ok()
+    # Temporary clean-flake diagnostics; remove the snapshot and helper when fixed.
     try:
         snapshot = _cache_snapshot(cache_dir)
         extras.append(
