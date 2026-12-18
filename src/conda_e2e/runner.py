@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import locale
 import logging
 import os
 import shutil
 import subprocess
+import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -161,6 +163,8 @@ class CliRunner:
                 run_env.update(extra_env)
 
         cmd = popen_args if isinstance(popen_args, tuple) else (popen_args,)
+        # Temporary solver-crash timing; remove with CommandResult.duration when fixed.
+        started = time.monotonic()
         try:
             logger.info("Executing command '%s'", popen_args)
             proc = subprocess.run(
@@ -175,13 +179,22 @@ class CliRunner:
             )
         except subprocess.TimeoutExpired as exc:
             logger.warning("Timeout exceeded for command: %s", popen_args)
-            stdout = exc.stdout or ""
-            stderr = (exc.stderr or "") + f"\n[timed out after {timeout}s]"
+            encoding = locale.getpreferredencoding(False)
+            stdout = exc.stdout or b""
+            stderr = exc.stderr or b""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode(encoding, errors="replace")
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode(encoding, errors="replace")
+            stdout = stdout.replace("\r\n", "\n").replace("\r", "\n")
+            stderr = stderr.replace("\r\n", "\n").replace("\r", "\n")
             result = CommandResult(
                 cmd=cmd,
                 returncode=-1,
-                stdout=stdout if isinstance(stdout, str) else stdout.decode(errors="replace"),
-                stderr=stderr if isinstance(stderr, str) else stderr.decode(errors="replace"),
+                stdout=stdout,
+                stderr=f"{stderr}\n[timed out after {timeout}s]",
+                timed_out=True,
+                duration=time.monotonic() - started,
             )
         else:
             result = CommandResult(
@@ -189,6 +202,7 @@ class CliRunner:
                 returncode=proc.returncode,
                 stdout=proc.stdout,
                 stderr=proc.stderr,
+                duration=time.monotonic() - started,
             )
         _notify_observers(result)
         return result
