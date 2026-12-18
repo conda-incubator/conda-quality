@@ -88,7 +88,10 @@ def _package_archive(package: Package) -> bytes:
     init_py = f'__version__ = "{package.version}"\n'.encode()
     files = {f"site-packages/{package.name}/__init__.py": init_py}
     for path in package.files:
-        files[path] = f"{package.name} {package.version}\n".encode()
+        if path.startswith("Menu/"):
+            files[path] = _menu_bytes(package)
+        else:
+            files[path] = f"{package.name} {package.version}\n".encode()
     archive_files = {
         **files,
         "info/index.json": _json_bytes(package.metadata),
@@ -97,6 +100,24 @@ def _package_archive(package: Package) -> bytes:
         "info/about.json": _json_bytes({"license": _LICENSE}),
     }
     return _tar_bz2(archive_files)
+
+
+def _menu_bytes(package: Package) -> bytes:
+    """Return a menuinst definition with one Start Menu item named after ``package``."""
+    return _json_bytes(
+        {
+            "$schema": "https://schemas.conda.io/menuinst-1.schema.json",
+            "menu_name": package.name,
+            "menu_items": [
+                {
+                    "name": package.name,
+                    "description": f"{package.name} {package.version}",
+                    "command": ["python", "-c", "pass"],
+                    "platforms": {"linux": {}, "osx": {}, "win": {"desktop": False}},
+                }
+            ],
+        }
+    )
 
 
 def _json_bytes(data: dict) -> bytes:

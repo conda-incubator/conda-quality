@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from shared.package_asserts import assert_package_present as assert_package_present
+
 from conda_e2e.utils import package_init_file, site_packages_dir
 
 if TYPE_CHECKING:
@@ -94,11 +96,3 @@ def assert_install_output_has_new_packages(
         assert package_name in result.stdout, (
             f"Install output should mention {package_name}. Got:\n{result.stdout}"
         )
-
-
-def assert_package_present(installed: PackageList, package_name: str, env_name: str) -> None:
-    """Assert ``package_name`` exists in ``installed`` for ``env_name``."""
-    assert package_name in installed, (
-        f"{package_name} should be present in {env_name} after install. "
-        f"Installed packages: {installed.names}"
-    )
