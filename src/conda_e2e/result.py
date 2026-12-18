@@ -99,6 +99,7 @@ class CommandResult:
             str: The formatted block.
 
         """
+        # Temporary crash diagnostics; remove duration output when the flakiness is fixed.
         duration = f"duration: {self.duration:.3f}s\n" if self.duration is not None else ""
         return (
             f"$ {self.command}\n"
