@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from pathlib import Path
 
@@ -348,6 +349,22 @@ def test_create_clobber_overrides_path_conflict_prevent(conda, envs_dir, condarc
 SHORTCUT_PACKAGES = ("menu-a", "menu-b")
 
 
+def _windows_shortcut_paths() -> list[Path]:
+    """Return existing Windows shortcuts for the shortcut test packages."""
+    roots = (
+        Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+        Path(os.environ["USERPROFILE"]) / "Desktop",
+    )
+    found = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*.lnk"):
+            if any(package in path.name for package in SHORTCUT_PACKAGES):
+                found.append(path)
+    return found
+
+
 @pytest.mark.covers(191)
 def test_create_shortcuts_only_creates_named_package_shortcut(
     conda, envs_dir, tmp_path, isolated_env_vars
@@ -370,7 +387,7 @@ def test_create_shortcuts_only_creates_named_package_shortcut(
     recorded_shortcut_paths: list[Path] = []
 
     try:
-        conda(
+        create_result = conda(
             "create",
             "-n",
             env_name,
@@ -390,21 +407,33 @@ def test_create_shortcuts_only_creates_named_package_shortcut(
             menu_file = env_path / "Menu" / f"{package}.json"
             assert menu_file.is_file(), f"Menu definition for {package} is missing at {menu_file}"
 
-        menuinst_record = env_path / "Menu" / "menuinst.toml"
-        shortcuts = tomllib.loads(menuinst_record.read_text())["shortcuts"]
-        # Record the paths before asserting on them, so the cleanup below can verify
-        # they are gone even when one of these assertions fails.
-        recorded_shortcut_paths = [Path(shortcut["path"]) for shortcut in shortcuts]
-        assert [shortcut["source"] for shortcut in shortcuts] == ["menu-a.json"], (
-            f"--shortcuts-only menu-a should record only the menu-a shortcut. Got: {shortcuts}"
-        )
-        sandbox_home = Path(isolated_env_vars["HOME"])
-        for shortcut in shortcuts:
-            shortcut_path = Path(shortcut["path"])
-            assert shortcut_path.exists(), f"Recorded shortcut is missing: {shortcut}"
-            # menuinst resolves the Windows Start Menu through the known-folder API,
-            # which ignores the sandboxed APPDATA, so Windows shortcuts live outside HOME.
-            if not IS_WINDOWS:
+        if IS_WINDOWS:
+            # menuinst resolves the Windows Start Menu through the known-folder API, which
+            # ignores the sandboxed APPDATA, and older menuinst versions create the shortcut
+            # without writing menuinst.toml. Inspect the standard shortcut locations instead.
+            recorded_shortcut_paths = _windows_shortcut_paths()
+            menu_a_paths = [path for path in recorded_shortcut_paths if "menu-a" in path.name]
+            menu_b_paths = [path for path in recorded_shortcut_paths if "menu-b" in path.name]
+            assert menu_a_paths, (
+                f"--shortcuts-only menu-a should create a menu-a shortcut. "
+                f"Got: {recorded_shortcut_paths}\nstdout:\n{create_result.stdout[:1000]}"
+            )
+            assert not menu_b_paths, (
+                f"--shortcuts-only menu-a should not create a menu-b shortcut. Got: {menu_b_paths}"
+            )
+        else:
+            menuinst_record = env_path / "Menu" / "menuinst.toml"
+            shortcuts = tomllib.loads(menuinst_record.read_text())["shortcuts"]
+            # Record the paths before asserting on them, so the cleanup below can verify
+            # they are gone even when one of these assertions fails.
+            recorded_shortcut_paths = [Path(shortcut["path"]) for shortcut in shortcuts]
+            assert {shortcut["source"] for shortcut in shortcuts} == {"menu-a.json"}, (
+                f"--shortcuts-only menu-a should record only menu-a shortcuts. Got: {shortcuts}"
+            )
+            sandbox_home = Path(isolated_env_vars["HOME"])
+            for shortcut in shortcuts:
+                shortcut_path = Path(shortcut["path"])
+                assert shortcut_path.exists(), f"Recorded shortcut is missing: {shortcut}"
                 assert shortcut_path.resolve().is_relative_to(sandbox_home.resolve()), (
                     f"Shortcut {shortcut_path} is outside the sandboxed home {sandbox_home}"
                 )

@@ -113,7 +113,7 @@ def _menu_bytes(package: Package) -> bytes:
                     "name": package.name,
                     "description": f"{package.name} {package.version}",
                     "command": ["python", "-c", "pass"],
-                    "platforms": {"linux": {}, "osx": {}, "win": {}},
+                    "platforms": {"linux": {}, "osx": {}, "win": {"desktop": False}},
                 }
             ],
         }
