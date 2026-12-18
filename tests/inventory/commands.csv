@@ -160,7 +160,7 @@ id,group,command,priority,expected,automated
 159,conda create,conda create -n test-local --use-local python=3.12 -y,High,,Yes
 160,conda create,conda create -n classic python=3.12 --solver classic -vv,High,,Yes
 161,conda create,conda create -n rattler python=3.12 --solver rattler -vv,High,,Yes
-162,conda create,conda create -n test-libmamba2 python=3.12 --solver libmamba -vv --dry-run,High,,No
+162,conda create,conda create -n test-libmamba2 python=3.12 --solver libmamba -vv --dry-run,High,,Yes
 163,conda create,conda create -n test-strict python=3.12 --strict-channel-priority -y,High,,Yes
 164,conda create,conda create -n test-nopriority python=3.12 --no-channel-priority -y,High,,Yes
 165,conda create,conda create -n test-onlydeps numpy --only-deps -y,Medium,,No
@@ -188,8 +188,8 @@ id,group,command,priority,expected,automated
 187,conda create,conda create -n test-multifile --file reqs-a.txt --file reqs-b.txt -y,High,Repeated --file flags merge both same-format specs; every package is installed,Yes
 188,conda create,conda create -n test-format --file reqs.txt --format requirements.txt -y,High,,Yes
 189,conda create,conda create -n test-copy python=3.12 --copy -y,High,,Yes
-190,conda create,conda create -n test-clobber python=3.12 --clobber -y,High,,No
-191,conda create,conda create -n test-shortcuts-only jupyter --shortcuts-only jupyter -y,High,,No
+190,conda create,conda create -n test-clobber python=3.12 --clobber -y,High,,Yes
+191,conda create,conda create -n test-shortcuts-only jupyter --shortcuts-only jupyter -y,High,,Yes
 192,conda create,conda create -n <env name> python=3.12 --no-default-packages -y,Medium,Ignore create_default_packages from .condarc,No
 193,conda create,conda create -n <env name> <package> --download-only,Medium,Download packages to the cache without creating the environment,No
 194,conda create,conda create -n <env name> <package> --show-channel-urls --dry-run,Low,Show channel URLs in the transaction summary,No

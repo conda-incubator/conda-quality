@@ -13,6 +13,7 @@ from create_asserts import (
     assert_env_not_created,
 )
 from shared.helpers import list_installed_packages
+from shared.solver_constants import SOLVER_UNSATISFIABLE_ERRORS
 
 from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.utils import unique_env_name
@@ -31,6 +32,61 @@ def test_create_with_solver(conda, envs_dir, solver):
     conda("create", "-n", env_name, "--solver", solver, PACKAGE_NAME).assert_ok()
 
     assert_env_created(conda, envs_dir, env_name, expected_package=PACKAGE_NAME)
+
+
+@pytest.mark.covers(162)
+def test_create_libmamba_reports_solver_specific_error(conda, envs_dir, tmp_path):
+    """``conda create --solver libmamba`` reports libmamba's error for an unsatisfiable spec."""
+    # The channel is unsatisfiable, so the solver that reports the failure proves
+    # which solver ran: libmamba reports LibMambaUnsatisfiableError, while the
+    # classic solver reports PackagesNotFoundInChannelsError.
+    channel = build_local_channel(
+        tmp_path / "channel", [Package("a", "1.0", depends=("b >=2.0",)), Package("b", "1.0")]
+    )
+    env_name = unique_env_name()
+
+    conda(
+        "create",
+        "-n",
+        env_name,
+        "--solver",
+        "libmamba",
+        "-vv",
+        "a",
+        "-c",
+        channel.as_uri(),
+        "--override-channels",
+    ).assert_error(code=1, contains=SOLVER_UNSATISFIABLE_ERRORS["libmamba"])
+
+    assert_env_not_created(envs_dir, env_name)
+
+
+@pytest.mark.covers(162)
+def test_create_libmamba_dry_run_does_not_create_env(conda, envs_dir, tmp_path):
+    """``conda create --solver libmamba -vv --dry-run`` solves and exits without creating an env."""
+    # A satisfiable spec proves the dry run itself: without --dry-run, conda would
+    # create the environment instead of reporting the dry run and leaving no env.
+    satisfiable_channel = build_local_channel(tmp_path / "satisfiable", [Package("c", "1.0")])
+    dry_run_env = unique_env_name()
+
+    result = conda(
+        "create",
+        "-n",
+        dry_run_env,
+        "--solver",
+        "libmamba",
+        "-vv",
+        "--dry-run",
+        "c",
+        "-c",
+        satisfiable_channel.as_uri(),
+        "--override-channels",
+    ).assert_ok()
+
+    assert "DryRunExit" in result.stderr, (
+        f"Expected dry run indicator on stderr. Got:\n{result.stderr}"
+    )
+    assert_env_not_created(envs_dir, dry_run_env)
 
 
 # =============================================================================

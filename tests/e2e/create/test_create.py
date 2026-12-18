@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import tomllib
+from pathlib import Path
+
 import pytest
 from create_asserts import (
     ENVIRONMENT_YML_FILE,
@@ -15,10 +18,28 @@ from create_asserts import (
     assert_package_importable,
     require_package_init_files,
 )
-from shared.helpers import list_installed_packages, pick_second_newest_and_latest
+from shared.helpers import (
+    CLOBBER_PACKAGES,
+    build_clobber_channel,
+    list_installed_packages,
+    pick_second_newest_and_latest,
+    write_clobber_condarc,
+)
+from shared.package_asserts import (
+    assert_clobber_packages_unpacked,
+    assert_clobber_payload_installed,
+    assert_package_present,
+)
 
+from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.env import EnvList
-from conda_e2e.utils import env_exists, env_prefix, package_init_file, unique_env_name
+from conda_e2e.utils import (
+    IS_WINDOWS,
+    env_exists,
+    env_prefix,
+    package_init_file,
+    unique_env_name,
+)
 
 # =============================================================================
 # Target Environment Specification (-n, -p)
@@ -196,9 +217,7 @@ def test_create_from_multiple_files(conda, envs_dir, tmp_path):
     env_path = env_prefix(envs_dir, env_name)
     installed = list_installed_packages(conda, "-n", env_name)
     for package in (click_package, six_package):
-        assert package in installed, (
-            f"{package} should be installed in {env_name}. Got: {installed.names}"
-        )
+        assert_package_present(installed, package, env_name)
     assert_modules_resolve_in_env(conda, env_name, env_path, click_package, six_package)
 
 
@@ -220,9 +239,7 @@ def test_create_file_with_format_override(conda, envs_dir, tmp_path):
     env_path = env_prefix(envs_dir, env_name)
     installed = list_installed_packages(conda, "-n", env_name)
     for package in REQUIREMENTS_PACKAGES:
-        assert package in installed, (
-            f"{package} should be installed in {env_name}. Got: {installed.names}"
-        )
+        assert_package_present(installed, package, env_name)
     assert_modules_resolve_in_env(conda, env_name, env_path, *REQUIREMENTS_PACKAGES)
 
 
@@ -269,6 +286,145 @@ def test_create_copy_creates_file_copies(conda, envs_dir, cache_dir):
     assert env_file.read_bytes() == cache_file.read_bytes(), (
         "--copy should produce a file with content identical to the cache"
     )
+
+
+@pytest.mark.covers(190)
+def test_create_clobber_suppresses_overlap_warning(conda, envs_dir, condarc, tmp_path):
+    """``conda create --clobber`` overwrites overlapping files without ClobberWarning."""
+    channel = build_clobber_channel(tmp_path / "channel")
+    write_clobber_condarc(condarc, channel, path_conflict="warn")
+
+    # Baseline: without --clobber, the overlapping packages warn (but still create,
+    # since path_conflict: warn overwrites the shared files regardless of --clobber).
+    baseline = conda("create", "-n", unique_env_name(), *CLOBBER_PACKAGES).assert_ok()
+    assert "ClobberWarning" in baseline.stderr, (
+        f"Without --clobber, overlapping packages should emit ClobberWarning. "
+        f"Got stderr:\n{baseline.stderr[:500]}"
+    )
+
+    env_name = unique_env_name()
+    result = conda("create", "-n", env_name, "--clobber", *CLOBBER_PACKAGES).assert_ok()
+    assert "ClobberWarning" not in result.stderr, (
+        f"--clobber should suppress ClobberWarning. Got stderr:\n{result.stderr[:500]}"
+    )
+
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in CLOBBER_PACKAGES:
+        assert_package_present(installed, package, env_name)
+    assert_clobber_packages_unpacked(env_prefix(envs_dir, env_name))
+    assert_clobber_payload_installed(env_prefix(envs_dir, env_name))
+
+
+@pytest.mark.covers(190)
+def test_create_clobber_overrides_path_conflict_prevent(conda, envs_dir, condarc, tmp_path):
+    """``conda create --clobber`` succeeds where ``path_conflict: prevent`` would block."""
+    channel = build_clobber_channel(tmp_path / "channel")
+    # path_conflict: prevent makes the overlap fatal instead of just a warning --
+    # this is the setting --clobber must actually override.
+    write_clobber_condarc(condarc, channel, path_conflict="prevent")
+
+    # Baseline: without --clobber, path_conflict: prevent refuses to overwrite and fails,
+    # leaving no environment behind.
+    baseline_name = unique_env_name()
+    baseline = conda("create", "-n", baseline_name, *CLOBBER_PACKAGES)
+    baseline.assert_error(code=1, contains="ClobberError")
+    assert_env_not_created(envs_dir, baseline_name)
+
+    env_name = unique_env_name()
+    conda("create", "-n", env_name, "--clobber", *CLOBBER_PACKAGES).assert_ok()
+
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in CLOBBER_PACKAGES:
+        assert_package_present(installed, package, env_name)
+    assert_clobber_packages_unpacked(env_prefix(envs_dir, env_name))
+    assert_clobber_payload_installed(env_prefix(envs_dir, env_name))
+
+
+# =============================================================================
+# Shortcuts (--shortcuts-only)
+# =============================================================================
+
+
+SHORTCUT_PACKAGES = ("menu-a", "menu-b")
+
+
+@pytest.mark.covers(191)
+def test_create_shortcuts_only_creates_named_package_shortcut(
+    conda, envs_dir, tmp_path, isolated_env_vars
+):
+    """``conda create --shortcuts-only <name>`` creates a shortcut only for ``<name>``.
+
+    On Windows the shortcut lands in the real Start Menu, because menuinst resolves
+    it through the known-folder API rather than the sandboxed APPDATA; the test
+    removes the environment afterwards so menuinst deletes that shortcut.
+    """
+    channel = build_local_channel(
+        tmp_path / "channel",
+        [
+            Package(name, "1.0", noarch="generic", files=(f"Menu/{name}.json",))
+            for name in SHORTCUT_PACKAGES
+        ],
+    )
+    env_name = unique_env_name()
+    test_failed = False
+    recorded_shortcut_paths: list[Path] = []
+
+    try:
+        conda(
+            "create",
+            "-n",
+            env_name,
+            "-c",
+            channel.as_uri(),
+            "--override-channels",
+            "--shortcuts-only",
+            "menu-a",
+            "-y",
+            *SHORTCUT_PACKAGES,
+        ).assert_ok()
+
+        env_path = env_prefix(envs_dir, env_name)
+        installed = list_installed_packages(conda, "-n", env_name)
+        for package in SHORTCUT_PACKAGES:
+            assert_package_present(installed, package, env_name)
+            menu_file = env_path / "Menu" / f"{package}.json"
+            assert menu_file.is_file(), f"Menu definition for {package} is missing at {menu_file}"
+
+        menuinst_record = env_path / "Menu" / "menuinst.toml"
+        shortcuts = tomllib.loads(menuinst_record.read_text())["shortcuts"]
+        # Record the paths before asserting on them, so the cleanup below can verify
+        # they are gone even when one of these assertions fails.
+        recorded_shortcut_paths = [Path(shortcut["path"]) for shortcut in shortcuts]
+        assert [shortcut["source"] for shortcut in shortcuts] == ["menu-a.json"], (
+            f"--shortcuts-only menu-a should record only the menu-a shortcut. Got: {shortcuts}"
+        )
+        sandbox_home = Path(isolated_env_vars["HOME"])
+        for shortcut in shortcuts:
+            shortcut_path = Path(shortcut["path"])
+            assert shortcut_path.exists(), f"Recorded shortcut is missing: {shortcut}"
+            # menuinst resolves the Windows Start Menu through the known-folder API,
+            # which ignores the sandboxed APPDATA, so Windows shortcuts live outside HOME.
+            if not IS_WINDOWS:
+                assert shortcut_path.resolve().is_relative_to(sandbox_home.resolve()), (
+                    f"Shortcut {shortcut_path} is outside the sandboxed home {sandbox_home}"
+                )
+    except BaseException:
+        test_failed = True
+        raise
+    finally:
+        if IS_WINDOWS and env_exists(env_prefix(envs_dir, env_name)):
+            # Windows is the one platform menuinst cannot redirect: it resolves the
+            # Start Menu through the known-folder API, so the shortcut lands in the
+            # real user profile. Removing the env invokes menuinst's removal, which
+            # clears that shortcut; the removal must succeed so nothing is left behind.
+            removal = conda("env", "remove", "-n", env_name, "-y")
+            if not test_failed:
+                removal.assert_ok()
+        if IS_WINDOWS and not test_failed:
+            for shortcut_path in recorded_shortcut_paths:
+                assert not shortcut_path.exists(), (
+                    f"Removing the environment left the shortcut behind: {shortcut_path}"
+                )
 
 
 # =============================================================================
