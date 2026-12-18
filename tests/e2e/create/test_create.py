@@ -11,6 +11,7 @@ from create_asserts import (
     REQUIREMENTS_FILE,
     REQUIREMENTS_PACKAGES,
     assert_env_not_created,
+    assert_modules_resolve_in_env,
     assert_package_importable,
     require_package_init_files,
 )
@@ -174,11 +175,63 @@ def test_create_from_environment_yml(conda, envs_dir):
     )
 
 
+@pytest.mark.covers(187)
+def test_create_from_multiple_files(conda, envs_dir, tmp_path):
+    """``conda create --file a --file b`` merges specs from repeated ``--file`` flags.
+
+    Note: conda refuses to mix file formats (requirements.txt + cep-24), so the
+    merge is exercised with two requirements files. The mixed-format rejection is
+    covered by ``test_create_from_mixed_file_formats_fails``.
+    """
+    click_package = "click"
+    six_package = "six"
+    reqs_a = tmp_path / "reqs-a.txt"
+    reqs_a.write_text(f"{click_package}\n")
+    reqs_b = tmp_path / "reqs-b.txt"
+    reqs_b.write_text(f"{six_package}\n")
+    env_name = unique_env_name()
+
+    conda("create", "-n", env_name, "--file", str(reqs_a), "--file", str(reqs_b)).assert_ok()
+
+    env_path = env_prefix(envs_dir, env_name)
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in (click_package, six_package):
+        assert package in installed, (
+            f"{package} should be installed in {env_name}. Got: {installed.names}"
+        )
+    assert_modules_resolve_in_env(conda, env_name, env_path, click_package, six_package)
+
+
+@pytest.mark.covers(188)
+def test_create_file_with_format_override(conda, envs_dir, tmp_path):
+    """``conda create --file <name> --format requirements.txt`` is accepted and installs the specs.
+
+    Requirements content is auto-detected even without the flag, so this test does not prove
+    ``--format`` was honored. ``test_create_format_override_rejects_mismatched_format`` does.
+    """
+    spec_file = tmp_path / "spec-input.txt"
+    spec_file.write_text(REQUIREMENTS_FILE.read_text())
+    env_name = unique_env_name()
+
+    conda(
+        "create", "-n", env_name, "--file", str(spec_file), "--format", "requirements.txt"
+    ).assert_ok()
+
+    env_path = env_prefix(envs_dir, env_name)
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in REQUIREMENTS_PACKAGES:
+        assert package in installed, (
+            f"{package} should be installed in {env_name}. Got: {installed.names}"
+        )
+    assert_modules_resolve_in_env(conda, env_name, env_path, *REQUIREMENTS_PACKAGES)
+
+
 # =============================================================================
 # Package linking (--copy)
 # =============================================================================
 
 
+@pytest.mark.covers(676)
 @pytest.mark.isolated_pkgs_cache
 def test_create_hardlinks_to_cache_by_default(conda, envs_dir, cache_dir):
     """``conda create`` hardlinks package files to the cache by default."""
@@ -282,3 +335,50 @@ def test_create_conflicting_name_and_prefix_fails(conda, envs_dir, tmp_path):
     assert not env_exists(conflict_prefix), (
         f"Environment shouldn't exist at the conflicting prefix: {conflict_prefix}"
     )
+
+
+# =============================================================================
+# Negative test cases
+# =============================================================================
+
+
+@pytest.mark.covers(674)
+def test_create_from_mixed_file_formats_fails(conda, envs_dir):
+    """``conda create --file`` rejects mixing input formats in one command.
+
+    conda requires all ``--file`` inputs to share one format; a requirements.txt
+    and a cep-24 environment.yml in the same invocation is an error before any
+    environment is created.
+    """
+    env_name = unique_env_name()
+
+    conda(
+        "create",
+        "-n",
+        env_name,
+        "--file",
+        str(REQUIREMENTS_FILE),
+        "--file",
+        str(ENVIRONMENT_YML_FILE),
+    ).assert_error(code=1, contains="EnvironmentFileTypeMismatchError")
+
+    assert_env_not_created(envs_dir, env_name)
+
+
+@pytest.mark.covers(188)
+def test_create_format_override_rejects_mismatched_format(conda, envs_dir, tmp_path):
+    """``conda create --format environment.yml`` refuses a requirements-format file.
+
+    The file content is valid requirements.txt, so the mismatch can only be caught
+    because ``--format`` selects the parser. A command that ignored ``--format`` would
+    detect the format from the contents and succeed instead.
+    """
+    spec_file = tmp_path / "spec-input.txt"
+    spec_file.write_text(REQUIREMENTS_FILE.read_text())
+    env_name = unique_env_name()
+
+    conda(
+        "create", "-n", env_name, "--file", str(spec_file), "--format", "environment.yml"
+    ).assert_error(code=1, contains="EnvironmentSpecPluginSelectionError")
+
+    assert_env_not_created(envs_dir, env_name)

@@ -31,10 +31,18 @@ on:
         type: string
         required: false
         default: ""
+      # Temporary: remove this input, workflow_call alias, job flag, solver step,
+      # and canary branch once CI gets the fixed solver normally.
+      canary-solver: &canary-solver
+        description: "install conda-rattler-solver from the dev channel"
+        type: boolean
+        required: false
+        default: true
   workflow_call:
     inputs:
       conda-version: *conda-version
       conda-channel: *conda-channel
+      canary-solver: *canary-solver
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -72,6 +80,8 @@ jobs:
     name: ${{ matrix.os }} · py${{ matrix.python-version }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      CANARY_SOLVER: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || inputs.canary-solver }}
     strategy:
       fail-fast: false
       matrix:
@@ -149,6 +159,13 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y zsh
           pixi run python -c 'import shutil, sys; sys.exit(0 if shutil.which("zsh") else "zsh not found on PATH")'
+      - name: Install canary solver
+        if: env.CANARY_SOLVER == 'true'
+        env:
+          CONDA_VERSION: ${{ inputs.conda-version }}
+          CONDA_CHANNEL: ${{ inputs.conda-channel }}
+          PYTHONPATH: src
+        run: pixi run python .github/scripts/setup_canary_solver.py
 
       - name: Run tests
         id: tests
@@ -166,7 +183,10 @@ jobs:
         # single source of truth (CANARY_DEV_CHANNEL in src/conda_e2e/update.py).
         run: |
           # Run in parallel. With worksteal, an idle worker takes tests queued for a busy one.
-          args=(-v -rs -n "$TEST_WORKERS" --dist worksteal --conda-version="${CONDA_VERSION:-latest}")
+          args=(-v -rs -n "$TEST_WORKERS" --dist worksteal)
+          if [ "$CANARY_SOLVER" != "true" ]; then
+            args+=(--conda-version="${CONDA_VERSION:-latest}")
+          fi
           # The channel server sometimes rejects a request with HTTP 403 for a moment, and
           # conda doesn't retry a 403. Rerun only those tests, so a real 403 still fails.
           args+=(--only-rerun "HTTP 403" --reruns "$TEST_RERUNS" --reruns-delay "$TEST_RERUNS_DELAY")
