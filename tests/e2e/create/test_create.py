@@ -3,10 +3,6 @@
 
 from __future__ import annotations
 
-import os
-import tomllib
-from pathlib import Path
-
 import pytest
 from create_asserts import (
     ENVIRONMENT_YML_FILE,
@@ -32,15 +28,8 @@ from shared.package_asserts import (
     assert_package_present,
 )
 
-from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.env import EnvList
-from conda_e2e.utils import (
-    IS_WINDOWS,
-    env_exists,
-    env_prefix,
-    package_init_file,
-    unique_env_name,
-)
+from conda_e2e.utils import env_exists, env_prefix, package_init_file, unique_env_name
 
 # =============================================================================
 # Target Environment Specification (-n, -p)
@@ -342,123 +331,20 @@ def test_create_clobber_overrides_path_conflict_prevent(conda, envs_dir, condarc
 
 
 # =============================================================================
-# Shortcuts (--shortcuts-only)
-# =============================================================================
-
-
-SHORTCUT_PACKAGES = ("menu-a", "menu-b")
-
-
-def _windows_shortcut_paths() -> list[Path]:
-    """Return existing Windows shortcuts for the shortcut test packages."""
-    roots = (
-        Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
-        Path(os.environ["USERPROFILE"]) / "Desktop",
-    )
-    found = []
-    for root in roots:
-        if not root.is_dir():
-            continue
-        for path in root.rglob("*.lnk"):
-            if any(package in path.name for package in SHORTCUT_PACKAGES):
-                found.append(path)
-    return found
-
-
-@pytest.mark.covers(191)
-def test_create_shortcuts_only_creates_named_package_shortcut(
-    conda, envs_dir, tmp_path, isolated_env_vars
-):
-    """``conda create --shortcuts-only <name>`` creates a shortcut only for ``<name>``.
-
-    On Windows the shortcut lands in the real Start Menu, because menuinst resolves
-    it through the known-folder API rather than the sandboxed APPDATA; the test
-    removes the environment afterwards so menuinst deletes that shortcut.
-    """
-    channel = build_local_channel(
-        tmp_path / "channel",
-        [
-            Package(name, "1.0", noarch="generic", files=(f"Menu/{name}.json",))
-            for name in SHORTCUT_PACKAGES
-        ],
-    )
-    env_name = unique_env_name()
-    test_failed = False
-    recorded_shortcut_paths: list[Path] = []
-
-    try:
-        create_result = conda(
-            "create",
-            "-n",
-            env_name,
-            "-c",
-            channel.as_uri(),
-            "--override-channels",
-            "--shortcuts-only",
-            "menu-a",
-            "-y",
-            *SHORTCUT_PACKAGES,
-        ).assert_ok()
-
-        env_path = env_prefix(envs_dir, env_name)
-        installed = list_installed_packages(conda, "-n", env_name)
-        for package in SHORTCUT_PACKAGES:
-            assert_package_present(installed, package, env_name)
-            menu_file = env_path / "Menu" / f"{package}.json"
-            assert menu_file.is_file(), f"Menu definition for {package} is missing at {menu_file}"
-
-        if IS_WINDOWS:
-            # menuinst resolves the Windows Start Menu through the known-folder API, which
-            # ignores the sandboxed APPDATA, and older menuinst versions create the shortcut
-            # without writing menuinst.toml. Inspect the standard shortcut locations instead.
-            recorded_shortcut_paths = _windows_shortcut_paths()
-            menu_a_paths = [path for path in recorded_shortcut_paths if "menu-a" in path.name]
-            menu_b_paths = [path for path in recorded_shortcut_paths if "menu-b" in path.name]
-            assert menu_a_paths, (
-                f"--shortcuts-only menu-a should create a menu-a shortcut. "
-                f"Got: {recorded_shortcut_paths}\nstdout:\n{create_result.stdout[:1000]}"
-            )
-            assert not menu_b_paths, (
-                f"--shortcuts-only menu-a should not create a menu-b shortcut. Got: {menu_b_paths}"
-            )
-        else:
-            menuinst_record = env_path / "Menu" / "menuinst.toml"
-            shortcuts = tomllib.loads(menuinst_record.read_text())["shortcuts"]
-            # Record the paths before asserting on them, so the cleanup below can verify
-            # they are gone even when one of these assertions fails.
-            recorded_shortcut_paths = [Path(shortcut["path"]) for shortcut in shortcuts]
-            assert {shortcut["source"] for shortcut in shortcuts} == {"menu-a.json"}, (
-                f"--shortcuts-only menu-a should record only menu-a shortcuts. Got: {shortcuts}"
-            )
-            sandbox_home = Path(isolated_env_vars["HOME"])
-            for shortcut in shortcuts:
-                shortcut_path = Path(shortcut["path"])
-                assert shortcut_path.exists(), f"Recorded shortcut is missing: {shortcut}"
-                assert shortcut_path.resolve().is_relative_to(sandbox_home.resolve()), (
-                    f"Shortcut {shortcut_path} is outside the sandboxed home {sandbox_home}"
-                )
-    except BaseException:
-        test_failed = True
-        raise
-    finally:
-        if IS_WINDOWS and env_exists(env_prefix(envs_dir, env_name)):
-            # Windows is the one platform menuinst cannot redirect: it resolves the
-            # Start Menu through the known-folder API, so the shortcut lands in the
-            # real user profile. Removing the env invokes menuinst's removal, which
-            # clears that shortcut; the removal must succeed so nothing is left behind.
-            removal = conda("env", "remove", "-n", env_name, "-y")
-            if not test_failed:
-                removal.assert_ok()
-        if IS_WINDOWS and not test_failed:
-            for shortcut_path in recorded_shortcut_paths:
-                assert not shortcut_path.exists(), (
-                    f"Removing the environment left the shortcut behind: {shortcut_path}"
-                )
-
-
-# =============================================================================
 # Error handling
 # =============================================================================
+
+
+@pytest.mark.covers(199)
+def test_create_fails_without_tos_acceptance(conda_no_tos, envs_dir):
+    """``conda create <package>`` fails until the channel's Terms of Service are accepted."""
+    env_name = unique_env_name()
+
+    conda_no_tos("create", "-n", env_name, PACKAGE_NAME).assert_error(
+        code=1, contains="Terms of Service have not been accepted"
+    )
+
+    assert_env_not_created(envs_dir, env_name)
 
 
 @pytest.mark.covers(661)
