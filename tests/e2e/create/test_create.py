@@ -15,7 +15,18 @@ from create_asserts import (
     assert_package_importable,
     require_package_init_files,
 )
-from shared.helpers import list_installed_packages, pick_second_newest_and_latest
+from shared.helpers import (
+    CLOBBER_PACKAGES,
+    build_clobber_channel,
+    list_installed_packages,
+    pick_second_newest_and_latest,
+    write_clobber_condarc,
+)
+from shared.package_asserts import (
+    assert_clobber_packages_unpacked,
+    assert_clobber_payload_installed,
+    assert_package_present,
+)
 
 from conda_e2e.parsers.env import EnvList
 from conda_e2e.utils import env_exists, env_prefix, package_init_file, unique_env_name
@@ -196,9 +207,7 @@ def test_create_from_multiple_files(conda, envs_dir, tmp_path):
     env_path = env_prefix(envs_dir, env_name)
     installed = list_installed_packages(conda, "-n", env_name)
     for package in (click_package, six_package):
-        assert package in installed, (
-            f"{package} should be installed in {env_name}. Got: {installed.names}"
-        )
+        assert_package_present(installed, package, env_name)
     assert_modules_resolve_in_env(conda, env_name, env_path, click_package, six_package)
 
 
@@ -220,9 +229,7 @@ def test_create_file_with_format_override(conda, envs_dir, tmp_path):
     env_path = env_prefix(envs_dir, env_name)
     installed = list_installed_packages(conda, "-n", env_name)
     for package in REQUIREMENTS_PACKAGES:
-        assert package in installed, (
-            f"{package} should be installed in {env_name}. Got: {installed.names}"
-        )
+        assert_package_present(installed, package, env_name)
     assert_modules_resolve_in_env(conda, env_name, env_path, *REQUIREMENTS_PACKAGES)
 
 
@@ -271,9 +278,66 @@ def test_create_copy_creates_file_copies(conda, envs_dir, cache_dir):
     )
 
 
+@pytest.mark.covers(190)
+@pytest.mark.parametrize(
+    ("path_conflict", "baseline_error"),
+    [
+        # warn: the overlap only warns, so the baseline succeeds without --clobber.
+        pytest.param("warn", None, id="warn"),
+        # prevent: the overlap is fatal, so the baseline fails without --clobber.
+        pytest.param("prevent", "ClobberError", id="prevent"),
+    ],
+)
+def test_create_clobber_overrides_path_conflict(
+    conda, envs_dir, condarc, tmp_path, path_conflict, baseline_error
+):
+    """``conda create --clobber`` lets overlapping packages link under any path_conflict."""
+    channel = build_clobber_channel(tmp_path / "channel")
+    write_clobber_condarc(condarc, channel, path_conflict=path_conflict)
+
+    # Baseline without --clobber: warn still creates with a ClobberWarning, while
+    # prevent fails with a ClobberError and leaves no environment behind.
+    baseline_name = unique_env_name()
+    baseline = conda("create", "-n", baseline_name, *CLOBBER_PACKAGES)
+    if baseline_error is None:
+        baseline.assert_ok()
+        assert "ClobberWarning" in baseline.stderr, (
+            f"Without --clobber, overlapping packages should emit ClobberWarning. "
+            f"Got stderr:\n{baseline.stderr[:500]}"
+        )
+    else:
+        baseline.assert_error(code=1, contains=baseline_error)
+        assert_env_not_created(envs_dir, baseline_name)
+
+    env_name = unique_env_name()
+    result = conda("create", "-n", env_name, "--clobber", *CLOBBER_PACKAGES).assert_ok()
+    assert "ClobberWarning" not in result.stderr, (
+        f"--clobber should suppress ClobberWarning. Got stderr:\n{result.stderr[:500]}"
+    )
+
+    installed = list_installed_packages(conda, "-n", env_name)
+    for package in CLOBBER_PACKAGES:
+        assert_package_present(installed, package, env_name)
+    env_path = env_prefix(envs_dir, env_name)
+    assert_clobber_packages_unpacked(env_path)
+    assert_clobber_payload_installed(env_path)
+
+
 # =============================================================================
 # Error handling
 # =============================================================================
+
+
+@pytest.mark.covers(199)
+def test_create_fails_without_tos_acceptance(conda_no_tos, envs_dir):
+    """``conda create <package>`` fails until the channel's Terms of Service are accepted."""
+    env_name = unique_env_name()
+
+    conda_no_tos("create", "-n", env_name, PACKAGE_NAME).assert_error(
+        code=1, contains="Terms of Service have not been accepted"
+    )
+
+    assert_env_not_created(envs_dir, env_name)
 
 
 @pytest.mark.covers(661)

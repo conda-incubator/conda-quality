@@ -3,8 +3,16 @@
 
 from __future__ import annotations
 
+from textwrap import dedent
 from typing import TYPE_CHECKING, Any
 
+from shared.package_asserts import (
+    CLOBBER_PACKAGE_VERSION,
+    CLOBBER_PACKAGES,
+    CLOBBER_SHARED_FILE,
+)
+
+from conda_e2e.channel import Package, build_local_channel
 from conda_e2e.parsers.list import PackageList
 from conda_e2e.parsers.search import SearchResult
 
@@ -17,6 +25,34 @@ from packaging.version import Version
 
 # Confirmation prompt conda prints before applying a transaction.
 PROCEED_PROMPT = "Proceed ([y]/n)?"
+
+
+def build_clobber_channel(channel_dir: Path) -> Path:
+    """Build a local channel whose two packages ship the same file."""
+    return build_local_channel(
+        channel_dir,
+        [
+            Package(
+                name,
+                CLOBBER_PACKAGE_VERSION,
+                depends=("python",),
+                files=(CLOBBER_SHARED_FILE,),
+            )
+            for name in CLOBBER_PACKAGES
+        ],
+    )
+
+
+def write_clobber_condarc(condarc: Path, channel: Path, path_conflict: str) -> None:
+    """Write a .condarc that selects the local channel and sets path_conflict."""
+    condarc.write_text(
+        dedent(f"""\
+        channels:
+          - {channel.as_uri()}
+          - defaults
+        path_conflict: {path_conflict}
+        """)
+    )
 
 
 def has_package_archives(cache_dir: Path) -> bool:
