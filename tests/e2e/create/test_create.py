@@ -279,18 +279,35 @@ def test_create_copy_creates_file_copies(conda, envs_dir, cache_dir):
 
 
 @pytest.mark.covers(190)
-def test_create_clobber_suppresses_overlap_warning(conda, envs_dir, condarc, tmp_path):
-    """``conda create --clobber`` overwrites overlapping files without ClobberWarning."""
+@pytest.mark.parametrize(
+    ("path_conflict", "baseline_error"),
+    [
+        # warn: the overlap only warns, so the baseline succeeds without --clobber.
+        pytest.param("warn", None, id="warn"),
+        # prevent: the overlap is fatal, so the baseline fails without --clobber.
+        pytest.param("prevent", "ClobberError", id="prevent"),
+    ],
+)
+def test_create_clobber_overrides_path_conflict(
+    conda, envs_dir, condarc, tmp_path, path_conflict, baseline_error
+):
+    """``conda create --clobber`` lets overlapping packages link under any path_conflict."""
     channel = build_clobber_channel(tmp_path / "channel")
-    write_clobber_condarc(condarc, channel, path_conflict="warn")
+    write_clobber_condarc(condarc, channel, path_conflict=path_conflict)
 
-    # Baseline: without --clobber, the overlapping packages warn (but still create,
-    # since path_conflict: warn overwrites the shared files regardless of --clobber).
-    baseline = conda("create", "-n", unique_env_name(), *CLOBBER_PACKAGES).assert_ok()
-    assert "ClobberWarning" in baseline.stderr, (
-        f"Without --clobber, overlapping packages should emit ClobberWarning. "
-        f"Got stderr:\n{baseline.stderr[:500]}"
-    )
+    # Baseline without --clobber: warn still creates with a ClobberWarning, while
+    # prevent fails with a ClobberError and leaves no environment behind.
+    baseline_name = unique_env_name()
+    baseline = conda("create", "-n", baseline_name, *CLOBBER_PACKAGES)
+    if baseline_error is None:
+        baseline.assert_ok()
+        assert "ClobberWarning" in baseline.stderr, (
+            f"Without --clobber, overlapping packages should emit ClobberWarning. "
+            f"Got stderr:\n{baseline.stderr[:500]}"
+        )
+    else:
+        baseline.assert_error(code=1, contains=baseline_error)
+        assert_env_not_created(envs_dir, baseline_name)
 
     env_name = unique_env_name()
     result = conda("create", "-n", env_name, "--clobber", *CLOBBER_PACKAGES).assert_ok()
@@ -301,33 +318,9 @@ def test_create_clobber_suppresses_overlap_warning(conda, envs_dir, condarc, tmp
     installed = list_installed_packages(conda, "-n", env_name)
     for package in CLOBBER_PACKAGES:
         assert_package_present(installed, package, env_name)
-    assert_clobber_packages_unpacked(env_prefix(envs_dir, env_name))
-    assert_clobber_payload_installed(env_prefix(envs_dir, env_name))
-
-
-@pytest.mark.covers(190)
-def test_create_clobber_overrides_path_conflict_prevent(conda, envs_dir, condarc, tmp_path):
-    """``conda create --clobber`` succeeds where ``path_conflict: prevent`` would block."""
-    channel = build_clobber_channel(tmp_path / "channel")
-    # path_conflict: prevent makes the overlap fatal instead of just a warning --
-    # this is the setting --clobber must actually override.
-    write_clobber_condarc(condarc, channel, path_conflict="prevent")
-
-    # Baseline: without --clobber, path_conflict: prevent refuses to overwrite and fails,
-    # leaving no environment behind.
-    baseline_name = unique_env_name()
-    baseline = conda("create", "-n", baseline_name, *CLOBBER_PACKAGES)
-    baseline.assert_error(code=1, contains="ClobberError")
-    assert_env_not_created(envs_dir, baseline_name)
-
-    env_name = unique_env_name()
-    conda("create", "-n", env_name, "--clobber", *CLOBBER_PACKAGES).assert_ok()
-
-    installed = list_installed_packages(conda, "-n", env_name)
-    for package in CLOBBER_PACKAGES:
-        assert_package_present(installed, package, env_name)
-    assert_clobber_packages_unpacked(env_prefix(envs_dir, env_name))
-    assert_clobber_payload_installed(env_prefix(envs_dir, env_name))
+    env_path = env_prefix(envs_dir, env_name)
+    assert_clobber_packages_unpacked(env_path)
+    assert_clobber_payload_installed(env_path)
 
 
 # =============================================================================
