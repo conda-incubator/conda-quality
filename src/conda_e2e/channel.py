@@ -34,6 +34,7 @@ class Package:
     # them to make two packages provide the same path (the conda clobber cases).
     files: tuple[str, ...] = ()
     noarch: Literal["python", "generic"] = "python"
+    license: str | None = _LICENSE
 
     @property
     def filename(self) -> str:
@@ -43,7 +44,7 @@ class Package:
     @property
     def metadata(self) -> dict:
         """Metadata shared by ``info/index.json`` and the repodata entry."""
-        return {
+        metadata = {
             "name": self.name,
             "version": self.version,
             "build": _BUILD,
@@ -51,8 +52,10 @@ class Package:
             "subdir": _SUBDIR,
             "noarch": self.noarch,
             "depends": list(self.depends),
-            "license": _LICENSE,
         }
+        if self.license is not None:
+            metadata["license"] = self.license
+        return metadata
 
 
 def build_local_channel(channel_dir: Path, packages: list[Package]) -> Path:
@@ -94,7 +97,9 @@ def _package_archive(package: Package) -> bytes:
         "info/index.json": _json_bytes(package.metadata),
         "info/files": ("\n".join(files) + "\n").encode(),
         "info/paths.json": _paths_json(files),
-        "info/about.json": _json_bytes({"license": _LICENSE}),
+        "info/about.json": _json_bytes(
+            {"license": package.license} if package.license is not None else {}
+        ),
     }
     return _tar_bz2(archive_files)
 

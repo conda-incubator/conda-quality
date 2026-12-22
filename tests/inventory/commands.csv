@@ -574,7 +574,7 @@ id,group,command,priority,expected,automated
 573,conda search,conda search --platform <platform name> <package>,High,conda search --platform linux-64 numpy,No
 574,conda search,conda search numpy --subdir osx-arm64,High,,No
 575,conda search,"conda search ""numpy-base[version=\""2.4.2\"",build=py313*]""",High,,No
-576,conda search,conda search --info <package name>,High,conda search --info numpy,No
+576,conda search,conda search --info <package name>,High,conda search --info numpy,Yes
 577,conda search,conda search --names-only numpy,High,Show only matching package names,No
 578,conda search,conda search <pkg name> --skip-flexible-search,Medium,Do not perform flexible search if initial search fails,No
 579,conda search,conda search --full-name numpy,High,Match exact full package name only (no partial matches),No
