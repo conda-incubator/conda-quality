@@ -3,25 +3,13 @@
 
 from __future__ import annotations
 
-import tarfile
-from typing import TYPE_CHECKING
-
 import pytest
-from shared.helpers import list_installed_packages
+from shared.helpers import list_installed_packages, shipped_file
 
 from conda_e2e.channel import Package, build_local_channel
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 PACKAGE_NAME = "conda-e2e-update-probe"
 PACKAGE_FILE = f"{PACKAGE_NAME}.txt"
-
-
-def _shipped_file(channel: Path, package: Package) -> bytes:
-    """Return the probe file's bytes as shipped in ``package``'s archive."""
-    with tarfile.open(channel / "noarch" / package.filename) as archive:
-        return archive.extractfile(PACKAGE_FILE).read()
 
 
 # =============================================================================
@@ -48,9 +36,9 @@ def test_update_package_in_current_environment(conda, conda_shell, make_env, con
         f"Setup should seed version {older.version}. Got: {seeded_record.version}"
     )
     package_file = env_path / PACKAGE_FILE
-    assert package_file.read_bytes() == _shipped_file(channel, older), (
-        f"Setup must install the old package payload at {package_file}"
-    )
+    assert package_file.read_bytes() == shipped_file(
+        channel / "noarch" / older.filename, PACKAGE_FILE
+    ), f"Setup must install the old package payload at {package_file}"
 
     conda_shell.run_in_activated_env(env_name, f"conda update {PACKAGE_NAME}").assert_ok()
 
@@ -63,6 +51,6 @@ def test_update_package_in_current_environment(conda, conda_shell, make_env, con
         f"Bare update should upgrade {PACKAGE_NAME} to {newer.version}. "
         f"Got: {updated_record.version}"
     )
-    assert package_file.read_bytes() == _shipped_file(channel, newer), (
-        f"Updating {PACKAGE_NAME} must install the new package payload at {package_file}"
-    )
+    assert package_file.read_bytes() == shipped_file(
+        channel / "noarch" / newer.filename, PACKAGE_FILE
+    ), f"Updating {PACKAGE_NAME} must install the new package payload at {package_file}"

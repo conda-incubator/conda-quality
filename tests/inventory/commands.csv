@@ -239,10 +239,10 @@ id,group,command,priority,expected,automated
 238,conda env,conda env create --file environment.yml --json,High,Create environment with JSON output,Yes
 239,conda env,conda env create --file environment.yml --dry-run,High,Preview environment creation without executing,Yes
 240,conda env,conda env create --file environment.yml --solver classic,Highest,,Yes
-241,conda env,conda env update -f environment.yml,High,,No
-242,conda env,conda env update -n <env name> --file environment.yml,High,Update named environment from yml file,No
-243,conda env,conda env update -p <path> --file environment.yml,High,Update environment at path from yml file,No
-244,conda env,conda env update --prune -n <env name> --file environment.yml,High,Update env and remove packages not in file,No
+241,conda env,conda env update -f environment.yml,High,Updates the environment named in the file,Yes
+242,conda env,conda env update -n <env name> --file environment.yml,High,Update named environment from yml file,Yes
+243,conda env,conda env update -p <path> --file environment.yml,High,Update environment at path from yml file,Yes
+244,conda env,conda env update --prune -n <env name> --file environment.yml,High,Update env and remove packages not in file,Yes
 245,conda env,conda env export,Lowest,Export current environment to stdout,No
 246,conda env,conda env export -n <env name>,Lowest,Export named environment,No
 247,conda env,conda env export -p <env path>,Lowest,Export environment at path,No
@@ -675,3 +675,8 @@ id,group,command,priority,expected,automated
 674,conda create,conda create -n <env name> --file requirements.txt --file environment.yml,High,Fails: EnvironmentFileTypeMismatchError (mixed input formats are rejected),Yes
 675,conda create,conda create -n <env name> --offline --solver rattler,High,Create an empty environment offline with a fresh package cache,Yes
 676,conda create,conda create -n <env name> <package>,High,Hardlink package files from the cache by default,Yes
+677,conda env,conda env update -f environment.yml (without --prune),High,Keeps installed packages not listed in the file,Yes
+678,conda env,conda env update --file environment.yml,Low,Short and long file spellings behave alike,Yes
+679,conda env,conda env update -f environment.yml from an activated environment,Low,The environment named in the file is updated instead of the active environment,Yes
+680,conda env,conda env update <unknown option>,Low,Fails: unrecognized arguments,Yes
+681,conda env,conda env update -f <file without name or target>,Low,"Fails: no name, prefix, or active environment",Yes
