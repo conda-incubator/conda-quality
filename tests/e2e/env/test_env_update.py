@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from shared.helpers import list_installed_packages, shipped_file
 
-from conda_e2e.channel import Package, build_local_channel
+from conda_e2e.channel import Package, build_local_channel, package_archive_path
 from conda_e2e.parsers.env import EnvList
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ def _assert_payload(prefix: Path, channel: Path, name: str, version: str) -> Non
     """Assert ``name``'s installed probe file matches the ``version`` payload in ``channel``."""
     package_file = prefix / PACKAGE_FILES[name]
     assert package_file.read_bytes() == shipped_file(
-        channel / "noarch" / _package(name, version).filename, PACKAGE_FILES[name]
+        package_archive_path(channel, _package(name, version)), PACKAGE_FILES[name]
     ), f"{name} must install the {version} payload at {package_file}"
 
 
@@ -159,12 +159,15 @@ def test_env_update_keeps_packages_not_in_file(
 
     updated = list_installed_packages(conda, "-n", env_name)
     _require_version(updated, PACKAGE_A, "2.0", env=env_name)
+    _assert_payload(prefix, update_channel, PACKAGE_A, "2.0")
     _require_version(updated, PACKAGE_B, "1.0", env=env_name)
     _assert_payload(prefix, update_channel, PACKAGE_B, "1.0")
 
 
 @pytest.mark.covers(244)
-def test_env_update_prune_removes_packages_not_in_file(conda, update_env_with_unlisted_package):
+def test_env_update_prune_removes_packages_not_in_file(
+    conda, update_env_with_unlisted_package, update_channel
+):
     """Remove packages the file does not list from the package list and disk with ``--prune``."""
     env_name, prefix, environment_file = update_env_with_unlisted_package
     package_file = prefix / "site-packages" / PACKAGE_B / "__init__.py"
@@ -174,6 +177,7 @@ def test_env_update_prune_removes_packages_not_in_file(conda, update_env_with_un
 
     updated = list_installed_packages(conda, "-n", env_name)
     _require_version(updated, PACKAGE_A, "2.0", env=env_name)
+    _assert_payload(prefix, update_channel, PACKAGE_A, "2.0")
     assert PACKAGE_B not in updated, f"--prune must remove {PACKAGE_B}. Got: {updated.names}"
     assert not (prefix / PACKAGE_FILES[PACKAGE_B]).exists(), (
         f"--prune must remove {PACKAGE_FILES[PACKAGE_B]} from disk"
@@ -216,7 +220,7 @@ def test_env_update_file_spellings_equivalent(conda, make_env, update_channel, t
     expected_state = (
         {(PACKAGE_A, "2.0")},
         shipped_file(
-            update_channel / "noarch" / _package(PACKAGE_A, "2.0").filename,
+            package_archive_path(update_channel, _package(PACKAGE_A, "2.0")),
             PACKAGE_FILES[PACKAGE_A],
         ),
     )
