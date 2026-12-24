@@ -55,6 +55,11 @@ class Package:
         }
 
 
+def package_archive_path(channel_dir: Path, package: Package) -> Path:
+    """Return the path to ``package``'s archive inside ``channel_dir``."""
+    return channel_dir / _SUBDIR / package.filename
+
+
 def build_local_channel(channel_dir: Path, packages: list[Package]) -> Path:
     """Build a local ``noarch`` channel from ``packages`` and return its path."""
     noarch = channel_dir / _SUBDIR
