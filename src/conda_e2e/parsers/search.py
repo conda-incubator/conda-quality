@@ -80,6 +80,117 @@ class SearchResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SearchInfoRecord:
+    """One detailed package record reported by ``conda search --info``."""
+
+    name: str
+    version: str
+    build: str
+    build_number: int
+    file_name: str
+    size: str | None
+    license: str | None
+    subdir: str
+    url: str
+    md5: str | None
+    dependencies: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SearchInfoResult:
+    """Detailed package records listed in order by ``conda search --info``."""
+
+    records: tuple[SearchInfoRecord, ...]
+
+    @classmethod
+    def from_stdout(cls, result: CommandResult) -> SearchInfoResult:
+        """Build from the block printed for each ``--info`` record."""
+        lines = result.stdout.splitlines()
+        starts = [index for index in range(len(lines) - 1) if _is_info_record_header(lines, index)]
+        if not starts:
+            raise ValueError("Missing conda search --info record header")
+        records = []
+        for position, start in enumerate(starts):
+            end = starts[position + 1] if position + 1 < len(starts) else len(lines)
+            records.append(_parse_info_record(lines[start], lines[start + 2 : end]))
+        return cls(tuple(records))
+
+
+def _is_info_record_header(lines: list[str], index: int) -> bool:
+    """Return whether the line at ``index`` starts an ``--info`` record block."""
+    header = lines[index]
+    underline = lines[index + 1]
+    return len(header.split()) == 3 and len(underline) == len(header) and set(underline) == {"-"}
+
+
+def _parse_info_record(header: str, body_lines: list[str]) -> SearchInfoRecord:
+    """Parse a record body below its ``name version build`` header and underline."""
+    fields: dict[str, list[str]] = {}
+    current_key: str | None = None
+    for line in body_lines:
+        if not line.strip():
+            continue
+        separator = line.find(": ")
+        if separator >= 0:
+            key = line[:separator].strip()
+            value = line[separator + 2 :].strip()
+            if not key:
+                raise ValueError(f"Missing key in conda search --info line: {line!r}")
+            if key in fields:
+                raise ValueError(f"Duplicate key {key!r} in conda search --info record")
+            current_key = key
+            fields[key] = [value] if value else []
+            continue
+        if current_key is None:
+            raise ValueError(f"Continuation line before any key: {line!r}")
+        fields[current_key].append(line.strip().removeprefix("- "))
+
+    def maybe_one(key: str) -> str | None:
+        values = fields.get(key)
+        if values is None:
+            return None
+        if len(values) != 1:
+            raise ValueError(
+                f"Expected one {key!r} value in conda search --info record, got {values!r}"
+            )
+        return values[0]
+
+    def one(key: str) -> str:
+        value = maybe_one(key)
+        if value is None:
+            raise ValueError(f"Missing {key!r} in conda search --info record")
+        return value
+
+    dependencies = fields.get("dependencies")
+    if not dependencies:
+        raise ValueError("Missing dependencies in conda search --info record")
+    record = SearchInfoRecord(
+        name=one("name"),
+        version=one("version"),
+        build=one("build"),
+        build_number=int(one("build number")),
+        file_name=one("file name"),
+        size=maybe_one("size"),
+        license=maybe_one("license"),
+        subdir=one("subdir"),
+        url=one("url"),
+        md5=maybe_one("md5"),
+        dependencies=() if dependencies == ["[]"] else tuple(dependencies),
+    )
+    header_name, header_version, header_build = header.split()
+    if (record.name, record.version, record.build) != (
+        header_name,
+        header_version,
+        header_build,
+    ):
+        raise ValueError(
+            f"Record header {header!r} does not match fields "
+            f"{record.name!r} {record.version!r} {record.build!r}"
+        )
+    return record
+
+
+@dataclass(frozen=True, slots=True)
 class SearchEnvironment:
     """An installed environment and matching package records from ``--envs``."""
 
