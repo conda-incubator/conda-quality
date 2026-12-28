@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import tarfile
 from typing import TYPE_CHECKING, Any
 
 from conda_e2e.parsers.list import PackageList
@@ -17,6 +18,15 @@ from packaging.version import Version
 
 # Confirmation prompt conda prints before applying a transaction.
 PROCEED_PROMPT = "Proceed ([y]/n)?"
+
+
+def shipped_file(archive: Path, file_name: str) -> bytes:
+    """Return the bytes of ``file_name`` as shipped inside the package ``archive``."""
+    with tarfile.open(archive) as package:
+        member = package.extractfile(file_name)
+        if member is None:
+            raise ValueError(f"{file_name!r} is not a regular file in {archive}")
+        return member.read()
 
 
 def has_package_archives(cache_dir: Path) -> bool:
